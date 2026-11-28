@@ -11,12 +11,29 @@
 // Both configs read `process.env` at import time, so each case re-imports them under its own
 // environment. `@vitest-environment node` avoids jsdom, under which importing `@playwright/test`
 // stalls on a synchronous XHR that the repo's MSW setup intercepts.
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// Playwright's own file matcher (the one that applies `testIgnore` and `testMatch`); it ships no types.
+const { createFileMatcher } = createRequire(import.meta.url)('playwright/lib/util') as {
+    createFileMatcher: (
+        patterns: string | RegExp | (string | RegExp)[]
+    ) => (filePath: string) => boolean;
+};
+
 const CONFIGS = [
-    ['playwright.config.ts', () => import('../../playwright.config')],
-    ['playwright.dev.config.ts', () => import('../../playwright.dev.config')]
+    ['playwright.config.ts', () => import('../../playwright.config'), 'e2e/smoke.spec.ts'],
+    [
+        'playwright.dev.config.ts',
+        () => import('../../playwright.dev.config'),
+        'e2e/dev/content-stress.spec.ts'
+    ]
 ] as const;
+
+// Playwright's own default for what counts as a test file; a config that sets no `testMatch` uses it.
+const DEFAULT_TEST_MATCH = '**/*.@(spec|test).?(c|m)[jt]s?(x)';
 
 const MODES = [
     { name: 'desk run', env: {} },
@@ -27,7 +44,7 @@ const MODES = [
 
 const MODE_KEYS = ['CI', 'PLAYWRIGHT_USE_PREVIEW', 'CROSS_BROWSER'];
 
-describe.each(CONFIGS)('%s', (_file, load) => {
+describe.each(CONFIGS)('%s', (_file, load, realSpec) => {
     afterEach(() => {
         vi.unstubAllEnvs();
     });
@@ -94,5 +111,31 @@ describe.each(CONFIGS)('%s', (_file, load) => {
         for (const server of devServers) {
             expect(server.env?.VITE_ENABLE_MSW, `dev server \`${server.command}\``).toBe('false');
         }
+    });
+
+    // `*.test.ts(x)` under `e2e/` is a Vitest sibling of a support module. Playwright collects a file
+    // that matches its default `testMatch` and not `testIgnore`, and that default takes `.test.tsx`
+    // too, so an ignore for `.test.ts` alone would run a `.test.tsx` as a browser test. The check
+    // goes through Playwright's own matcher, not a hand-written pattern.
+    it.each(['e2e/support/x.test.ts', 'e2e/support/x.test.tsx'])(
+        'does not collect %s as a browser test',
+        async (file) => {
+            vi.resetModules();
+            const { testIgnore } = (await load()).default;
+            const collected =
+                !createFileMatcher(testIgnore ?? [])(resolve(file)) &&
+                createFileMatcher(DEFAULT_TEST_MATCH)(resolve(file));
+
+            expect(collected).toBe(false);
+        }
+    );
+
+    it('still collects a real spec', async () => {
+        vi.resetModules();
+        const { testIgnore } = (await load()).default;
+        const file = resolve(realSpec);
+
+        expect(createFileMatcher(testIgnore ?? [])(file)).toBe(false);
+        expect(createFileMatcher(DEFAULT_TEST_MATCH)(file)).toBe(true);
     });
 });

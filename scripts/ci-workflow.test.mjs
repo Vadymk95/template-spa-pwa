@@ -14,6 +14,10 @@ const AUTHOR = 'github.event.pull_request.user.login';
 const DEPENDABOT_ONLY = `${AUTHOR} == 'dependabot[bot]'`;
 const NOT_DEPENDABOT = `${AUTHOR} != 'dependabot[bot]'`;
 
+// The script a Dependabot pull request runs as its whole gate; gate-tiers.json holds its stages but
+// names no CI entry, so the script name is pinned here.
+const GATE_CHAIN = 'npm run verify:ci';
+
 const ci = readFileSync(path.join(ROOT, CI_PATH), 'utf8');
 
 const codeLines = (text) => text.split('\n').filter((line) => !line.trim().startsWith('#'));
@@ -55,7 +59,12 @@ const shapeOf = (text) => ({
     triggers: triggers(text),
     jobs: deriveWorkflowContexts(text).contexts,
     verifyIf: jobCondition(text, 'verify'),
-    buildIf: jobCondition(text, 'build')
+    buildIf: jobCondition(text, 'build'),
+    // gitleaks scans the history the checkout holds: a shallow one scans a single commit.
+    buildFullHistory: jobLines(text, 'build').some((line) => /^\s+fetch-depth: 0$/.test(line)),
+    buildGitleaks: jobLines(text, 'build').some((line) => line.includes('gitleaks" git --redact')),
+    // A Dependabot pull request must run the gate chain, the one thing `verify` exists for.
+    verifyGate: jobLines(text, 'verify').some((line) => line.trim() === `run: ${GATE_CHAIN}`)
 });
 
 const flip = (text, from, to) => {
@@ -78,6 +87,18 @@ describe('ci.yml shape', () => {
 
     it('skips build for a Dependabot pull request, by the same author expression as verify', () => {
         expect(shapeOf(ci).buildIf).toBe(NOT_DEPENDABOT);
+    });
+
+    it('checks out the full history in build, because the gitleaks step scans git history', () => {
+        expect(shapeOf(ci).buildFullHistory).toBe(true);
+    });
+
+    it('scans git history with gitleaks in build', () => {
+        expect(shapeOf(ci).buildGitleaks).toBe(true);
+    });
+
+    it('runs the CI gate chain in verify', () => {
+        expect(shapeOf(ci).verifyGate).toBe(true);
     });
 
     it('runs exactly one of build and verify: the same expression with opposite operators', () => {
@@ -128,5 +149,20 @@ describe('the shape check reads a copy with one fact flipped', () => {
     it('sees build without its condition', () => {
         const copy = flip(ci, `        if: ${NOT_DEPENDABOT}\n`, '');
         expect(shapeOf(copy).buildIf).toBeUndefined();
+    });
+
+    it('sees a shallow checkout in build', () => {
+        const copy = flip(ci, 'fetch-depth: 0', 'fetch-depth: 1');
+        expect(shapeOf(copy).buildFullHistory).toBe(false);
+    });
+
+    it('sees verify running a build instead of the gate chain', () => {
+        const copy = flip(ci, `run: ${GATE_CHAIN}`, 'run: npm run build');
+        expect(shapeOf(copy).verifyGate).toBe(false);
+    });
+
+    it('sees build without the gitleaks run', () => {
+        const copy = flip(ci, 'gitleaks" git --redact', 'gitleaks" version --redact');
+        expect(shapeOf(copy).buildGitleaks).toBe(false);
     });
 });

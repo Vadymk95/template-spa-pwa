@@ -8,7 +8,7 @@ each gate script runs: `scripts/gate-tiers.json` (`checks.<name>.chain`), not re
 
 `scripts/gate-tiers.json` `"phase"` decides; `scripts/verify-push.mjs` dispatches; the skip is printed
 on every phase-0 push. `GATE_PHASE=full` overrides per run (how gate machinery itself is pushed): it runs every stage, but Prettier still reads `.prettiercache`, so it is not
-a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). CI always runs the full chain — the phase gates only the LOCAL hook.
+a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). From phase 1 the push runs the whole gate (`verify:full`, every engine); remote CI runs only `build` on a pull request, and the full `verify:ci` chain only for a Dependabot pull request, so at phase 0 `build` is the only production build check.
 
 The harness's own tests live in gatelaw, not here: `.gatelaw.json` lists the scripts `gatelaw sync` copied in and the tests it removed.
 The three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`) are synced copies, so they still run here.
@@ -22,9 +22,9 @@ tests that split, and the guards over this repository's configs.
 | production build in the gate | no | the FIRST DEPLOY: flip `"phase": 1` in its own commit |
 | the checks that read the built artefact | no | same flip — they all measure a built artefact |
 | prod-mode e2e (`vite preview`) | no | same flip — a prod boundary now exists |
-| dev-server smoke (content variance) | CI `dev-smoke` job, every PR | unchanged by phases |
+| dev-server smoke (content variance) | no | same flip — the push runs it inside `verify:full` |
 | mutation score | weekly CI / outside the gate | unchanged by phases |
-| Lighthouse | CI `lighthouse` job, every PR; not required | unchanged by phases |
+| Lighthouse | weekly `lighthouse.yml`; not required | unchanged by phases |
 
 Measured here (`.gate-trace.log`, 2026-08-30 to 2026-09-11): a phase-0 push 15-20 s; the full chain
 (`GATE_PHASE=full`, or phase 1) 32-47 s over six passing runs, p90 47 s — plus ~20 % headroom that is the
@@ -110,11 +110,10 @@ lets the next run stop it, but only when the recorded start time and command pro
       scratch script there would otherwise red the chain.
 - **`npm run verify`** — every **offline** check. Stage order: `scripts/gate-tiers.json`; the superset
   rule and the push/CI split: `AGENTS.md` § the gate; why: `DECISIONS.md` § "The gate is `verify`; `verify` is a superset of CI".
-- **`npm run verify:ci`** — the CI gate. Its network-bound checks need the network, which is why they
-  sit outside `verify`. **`npm run verify:full`** — predicts the whole CI pipeline, the dev-smoke job included. `smoke:dev`
+- **`npm run verify:ci`** — what a Dependabot pull request runs in CI, and the heart of the whole gate. Its network-bound checks need the network, which is why they
+  sit outside `verify`. **`npm run verify:full`** — what the push runs from phase 1: `verify:ci` plus the dev smoke. By hand it covers Chromium only; the push (`scripts/verify-push.mjs`) adds Firefox and WebKit and caps the workers, so the run that matches a push is `GATE_PHASE=full git push`. `smoke:dev`
   measures the content-variance fixture (mounted only under `import.meta.env.DEV`, so it is
-  unreachable from the `vite preview` run and needs its own server); CI runs it as the mandatory
-  `dev-smoke` job. **`npm run ci:local`** — a local dry run of CI, Lighthouse included; CI runs Lighthouse as its own `lighthouse` job.
+  unreachable from the `vite preview` run and needs its own server). **`npm run ci:local`** — a local dry run of CI, Lighthouse included; Lighthouse runs weekly in `lighthouse.yml`.
 
 ---
 
@@ -149,9 +148,9 @@ lets the next run stop it, but only when the recorded start time and command pro
 
 Quality is enforced by **code, not advisory rules** — so a cheap model (Cursor Auto/Composer) can't skip it. Layers, earliest → latest:
 
-1. **Pre-commit** (`.husky/pre-commit`) — `lint-staged` (the tools it runs: `package.json`) on the **staged** set; then `scripts/check-test-siblings.mjs` (TDD-gate) **blocks** committing a `src` logic file with no co-located `*.test.*` that is tracked or staged (it reads the git index, not the disk, so an untracked or unstaged test does not count; the first commit of a repository, with no HEAD yet, is not judged); the gate repeats the check over everything the branch changed (`--range`, inside `verify` and `verify:scaffold`), so a `--no-verify` commit is caught at the push; then the **repo-wide** cheap checks (the list is `.husky/pre-commit`); all of them run even when one fails, so one attempt reports everything. Why the repo-wide pass exists: `DECISIONS.md` [2026-07] § Pre-commit is repo-scoped. Remedy on refusal: `npm run fix && git add -u`.
-2. **Pre-push** — **`npm run verify:push`**, phase-aware (see the phase table above): the phase-0 push gate before the first deploy, `verify:ci` from phase 1; every push runs the whole chain (the harness's own tests live in gatelaw, see § Phases).
-3. **CI** (`.github/workflows/ci.yml`) — a single `npm run verify:ci` step over the same script, plus the browser cache and artifact uploads, plus the `dev-smoke` job (content-variance fixture on a dev server) and the `cross-browser` job (Firefox + WebKit on the geometry specs). **`.github/workflows/security.yml`** runs gitleaks over full history, CodeQL `security-extended` and zizmor (workflow files, fails on medium and above; config in `.github/zizmor.yml`, local command `uvx zizmor@1.30.1 .github/workflows`) in parallel, all three required checks; its exclusions live in `.github/codeql/codeql-config.yml` with the reason written down.
+1. **Pre-commit** (`.husky/pre-commit`) — `lint-staged` (the tools it runs: `package.json`) on the **staged** set; then `scripts/check-test-siblings.mjs` (TDD-gate) **blocks** committing a `src` logic file with no co-located `*.test.*` that is tracked or staged (it reads the git index, not the disk, so an untracked or unstaged test does not count; the first commit of a repository, with no HEAD yet, is not judged); the push repeats the check over everything the branch changed (`--range`), so a `--no-verify` commit is caught there; then the docs check when docs are staged. The repo-wide checks are the push's: `DECISIONS.md` [2026-12] § "The push is the whole gate; CI is one build job". Remedy on refusal: `npm run fix && git add -u`.
+2. **Pre-push** — **`npm run verify:push`**, phase-aware (see the phase table above): the phase-0 push gate before the first deploy, `verify:full` (the whole gate, every engine) from phase 1; every push runs the whole chain (the harness's own tests live in gatelaw, see § Phases).
+3. **CI** (`.github/workflows/ci.yml`) — on a pull request into the default branch, one job (clean install, production build, bundle budget, gitleaks over the history). For a Dependabot pull request a second job runs a single `npm run verify:ci` step instead, plus the browser cache and artifact uploads. Nothing runs on a push to the default branch. The required checks are in `.github/ruleset.json`. **`.github/workflows/security.yml`** runs gitleaks over full history and CodeQL `security-extended` weekly, and zizmor (workflow files, fails on medium and above; config in `.github/zizmor.yml`, local command `uvx zizmor@1.30.1 .github/workflows`) weekly and on a pull request that changes `.github/**`; the CodeQL exclusions live in `.github/codeql/codeql-config.yml` with the reason written down.
 
 Rules added 2026-10-08: `@eslint-community/eslint-comments/require-description` + `no-unlimited-disable` (a suppression carries `-- reason` and names its rule); `no-restricted-imports` on `e2e/*.spec.ts` (import `test` from `./support/fixtures`, whose automatic fixture fails a test on a CSP violation (a console message or a `securitypolicyviolation` event)).
 
@@ -162,8 +161,8 @@ Rules added 2026-06-05: `@typescript-eslint/no-magic-numbers` (error; named cons
 ## Local gates: the offline gate and `ci:local`
 
 - **`npm run verify`** — the gate. Everything offline; the stages, in order: `scripts/gate-tiers.json`.
-- **`npm run verify:ci`** — the CI gate. CI always runs this; pre-push runs it in phase 1.
-- **`npm run ci:local`** — a local dry run of CI, Lighthouse included. Lighthouse is the only check outside the gate; CI runs it as the `lighthouse` job (one run, warn-only budgets except accessibility, not a required check).
+- **`npm run verify:ci`** — the CI gate. CI runs it for a Dependabot pull request; the push runs it inside the whole gate from phase 1.
+- **`npm run ci:local`** — a local dry run of CI, Lighthouse included. Lighthouse is the only check outside the gate; `lighthouse.yml` runs it weekly (one run, warn-only budgets except accessibility, not a required check).
 - **`npm run bench:verify`** — the same steps with per-step timings, to attribute a slow gate.
 - **`npm run fix`** — the one remedy: the autofix of every linter and the formatter (the `fix` script in `package.json`), repo-wide. Re-run the checks that flagged the file to see the residual autofix could not handle; that residual needs a decision, not another `--fix`.
 

@@ -66,11 +66,11 @@ npm run fork:init -- --name my-app --title "My App" [--holder "My Company Ltd"] 
 It refuses on a dirty working tree, on an invalid package name, an empty title or an unknown option, and on a second run (it writes `.template-origin.json`, and that file's presence is the refusal). A successful run also removes the command from your fork (the script, its test, the `package.json` entry and this description of it, leaving the list below) so your gate does not carry a test of a one-time tool; `docs:check` judges that final tree, and if it is red the command stays whole. What it does:
 
 - **Identity** — the `package.json` name and both root entries of `package-lock.json`; the `index.html` `<title>`, the manifest `name` in `app.config.ts`, the `appName` copy in `public/locales/en/common.json`, the `toHaveTitle` expectation in `e2e/smoke.spec.ts`, the heading of this file and the manifest row of `.cursor/brain/PWA.md`; the title lines of `AGENTS.md` and `.cursor/brain/PROJECT_CONTEXT.md`; the `LICENSE` copyright holder when `--holder` is given.
-- **Release start** — the version restarts at `0.1.0` in `package.json`, the lock file and `.release-please-manifest.json`; `CHANGELOG.md` restarts empty; `bootstrap-sha` in `release-please-config.json` becomes your repository's current commit, so the first release notes do not replay the template's history.
+- **Version start** — the version restarts at `0.1.0` in `package.json` and the lock file; `CHANGELOG.md` restarts empty. The template ships no release automation, so no release file is touched.
 - **Origin record** — `.template-origin.json` names the template, its version and its commit.
 - **Decision history** — `.cursor/brain/DECISIONS.md` starts with its header, an empty index and a pointer at the template's version; the `§` pointers into the old entries in other docs become quoted entry names, which `docs:check` does not pin. The script runs `docs:check` at the end and exits 1 if it is red.
-- **`--private`** — for a private repository without a code-scanning licence: the `codeql` job in `.github/workflows/security.yml` and its required check in `.github/ruleset.json` leave together. Sources: [Where the security workflow works](#where-the-security-workflow-works).
-- **What is left** — printed at the end, in order, with the exact `gh` commands: enable Actions, the permission for Actions to open pull requests, the `gate-change` label, one pull request, then the ruleset ([why in this order](#what-your-fork-does-not-inherit)), and the settings that are only switches.
+- **`--private`** — for a private repository without a code-scanning licence: the `codeql` job in `.github/workflows/security.yml` leaves (no required check names it). Sources: [Where the security workflow works](#where-the-security-workflow-works).
+- **What is left** — printed at the end, in order, with the exact `gh` commands: enable Actions, the `gate-change` label, one pull request, then the ruleset ([why in this order](#what-your-fork-does-not-inherit)), and the settings that are only switches.
 
 What it does not do, and you decide:
 
@@ -275,31 +275,31 @@ VITE_ENABLE_MSW=false
 
 The gate scripts (`verify` and its variants; `ci:local`) and the iteration loop (`e2e:one`, `probe`, `test:one`, `trace:report`, `docs:check`, `fix`, `bench:verify`, `smoke:dev`, `test:mutation`) are listed once, in `AGENTS.md` § Commands / the gate. The rest:
 
-| Command                            | Description                                                                                   |
-| ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| `npm run dev`                      | Start Vite dev server (port 3000)                                                             |
-| `npm run build`                    | Type-checked production build (Oxc + Brotli)                                                  |
-| `npm run preview`                  | Serve production build locally                                                                |
-| `npm run typecheck`                | Runs `tsc -b` (no emit)                                                                       |
-| `npm run typecheck:force`          | Runs `tsc -b --force` (no emit): re-checks every project, ignoring incremental state          |
-| `npm run lint`                     | Run ESLint                                                                                    |
-| `npm run lint:oxlint`              | Fast Oxc-based lint pass (pre-ESLint)                                                         |
-| `npm run format`                   | Format codebase with Prettier                                                                 |
-| `npm run format:check`             | Check code formatting                                                                         |
-| `npm test`                         | Run unit tests (Vitest)                                                                       |
-| `npm run test:watch`               | Run tests in watch mode                                                                       |
-| `npm run test:coverage`            | Run tests with coverage report                                                                |
-| `npm run test:e2e`                 | Playwright E2E (vite dev locally unless preview)                                              |
-| `npm run test:e2e:prod`            | Playwright against `vite preview` (verify gate)                                               |
-| `npm run test:e2e:ui`              | Playwright UI mode                                                                            |
-| `npm run verify:pwa`               | Assert manifest fields, populated SW precache, PWA meta tags retained                         |
-| `npm run icons:placeholders`       | Regenerate placeholder PWA icons in `public/icons/`                                           |
-| `npm run verify:web-vitals-chunks` | Assert standard vs attribution web-vitals chunks                                              |
-| `npm run build:analyze`            | Bundle visualizer (`ANALYZE=true`)                                                            |
-| `npm run perf:ci`                  | Lighthouse budgets (`lighthouserc.json`) against the preview build; CI runs it as its own job |
-| `npm run audit:gate`               | Fail-closed dependency audit with a self-expiring allowlist                                   |
-| `npm run lock:age`                 | Fails a lockfile version younger than `min-release-age` unless allowed (reason + expiry)      |
-| `npm run gate:integrity`           | Lists gate files and suppressions this branch changes vs the default branch (CI: PR base)     |
+| Command                            | Description                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `npm run dev`                      | Start Vite dev server (port 3000)                                                                   |
+| `npm run build`                    | Type-checked production build (Oxc + Brotli)                                                        |
+| `npm run preview`                  | Serve production build locally                                                                      |
+| `npm run typecheck`                | Runs `tsc -b` (no emit)                                                                             |
+| `npm run typecheck:force`          | Runs `tsc -b --force` (no emit): re-checks every project, ignoring incremental state                |
+| `npm run lint`                     | Run ESLint                                                                                          |
+| `npm run lint:oxlint`              | Fast Oxc-based lint pass (pre-ESLint)                                                               |
+| `npm run format`                   | Format codebase with Prettier                                                                       |
+| `npm run format:check`             | Check code formatting                                                                               |
+| `npm test`                         | Run unit tests (Vitest)                                                                             |
+| `npm run test:watch`               | Run tests in watch mode                                                                             |
+| `npm run test:coverage`            | Run tests with coverage report                                                                      |
+| `npm run test:e2e`                 | Playwright E2E (vite dev locally unless preview)                                                    |
+| `npm run test:e2e:prod`            | Playwright against `vite preview` (verify gate)                                                     |
+| `npm run test:e2e:ui`              | Playwright UI mode                                                                                  |
+| `npm run verify:pwa`               | Assert manifest fields, populated SW precache, PWA meta tags retained                               |
+| `npm run icons:placeholders`       | Regenerate placeholder PWA icons in `public/icons/`                                                 |
+| `npm run verify:web-vitals-chunks` | Assert standard vs attribution web-vitals chunks                                                    |
+| `npm run build:analyze`            | Bundle visualizer (`ANALYZE=true`)                                                                  |
+| `npm run perf:ci`                  | Lighthouse budgets (`lighthouserc.json`) against the preview build; `lighthouse.yml` runs it weekly |
+| `npm run audit:gate`               | Fail-closed dependency audit with a self-expiring allowlist                                         |
+| `npm run lock:age`                 | Fails a lockfile version younger than `min-release-age` unless allowed (reason + expiry)            |
+| `npm run gate:integrity`           | Lists gate files and suppressions this branch changes vs the default branch (CI: PR base)           |
 
 ### The gate
 
@@ -318,10 +318,10 @@ script, in order: `scripts/gate-tiers.json` (`checks.<name>.chain`, checked agai
 
 1. `lint-staged` — autofix of the **staged** files (the tools it runs: `lint-staged` in `package.json`)
 2. TDD gate — a staged `src` logic file with no co-located `*.test.*` that is tracked or staged blocks the commit (the gate repeats the check over the whole branch; the first commit of a repository is not judged, there is nothing earlier to compare with)
-3. **Repo-wide** cheap checks (the list is `.husky/pre-commit`)
+3. Docs-drift check, when the staged set touches docs, rules, commands, brain files, hooks or the tier data (`scripts/docs-trigger.mjs`)
 
-Why step 3 exists: `.cursor/brain/DECISIONS.md` § "The gate is `verify`; `verify` is a superset of CI". On failure the
-hook prints the remedy: `npm run fix && git add -u`.
+The repo-wide checks are the push's, not the commit's: a drift that `lint-staged` leaves in a
+partly staged file fails the push. On failure the hook prints the remedy: `npm run fix && git add -u`.
 
 **Commit message** (via Commitlint):
 
@@ -329,7 +329,7 @@ hook prints the remedy: `npm run fix && git add -u`.
 
 **Pre-push:**
 
-- `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 skips the stages that need a build until the first deploy; phase 1 runs the full `verify:ci`.
+- `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 skips the stages that need a build until the first deploy; phase 1 runs the whole gate (`verify:full`) on every browser engine.
 - The harness's own tests live in gatelaw and run there; this repository keeps the tests that read it (the files named `*.repo.test.mjs` and the guards over its configs) and byte-identical copies of the three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`), so they still guard what is added here. No push leaves a test out.
 
 The hooks exist only after `npm run prepare` (lifecycle scripts are disabled via `.npmrc`). `check-hooks` is the first
@@ -339,15 +339,19 @@ no executable file where git looks for it is refused by name.
 
 ### CI (GitHub Actions)
 
-**`ci.yml`** — on pull requests and pushes to `master` (Node 24.x, `npm ci --ignore-scripts`):
-`validate` is a single `npm run verify:ci` step — one step on purpose, see the gate rule above, so this
-section never has to list stages again; `dev-smoke` runs the content-variance fixture against `vite dev` (`npm run smoke:dev`); `cross-browser` re-runs the geometry specs on Firefox and WebKit, in the official Playwright image whose tag the `playwright-image` job reads from the lock file (`.cursor/brain/DECISIONS.md` has the why).
+**`ci.yml`** — on a pull request into the default branch only; nothing runs on a push to it. The push is the full
+gate, so a pull request runs one short job (Node 24.x, `npm ci --ignore-scripts`, the production build, the bundle
+budget `npm run size:check`, gitleaks over the whole history). A Dependabot pull request never passes a push: that
+job skips it, and a second job runs the single `npm run verify:ci` step instead (one step on purpose, see the gate
+rule above, so this section never has to list stages again). The required checks are the ones in
+`.github/ruleset.json` (a skipped job reports success). The tier law's CI bullet in `AGENTS.md` is the one place that
+says why. **`lighthouse.yml`** — Lighthouse CI against the preview build, weekly and on demand, not a required check.
 
-**`security.yml`** — on push, PR and a weekly cron: gitleaks over the full history, CodeQL
-`security-extended`, and zizmor over this repository's workflow files (fails on medium and above;
-`.github/zizmor.yml` lifts a checkout that keeps its credentials to that level, so
-`persist-credentials: false` on every checkout is enforced). All three are required checks on the default
-branch (`.github/ruleset.json`). **`mutation.yml`** — the weekly StrykerJS strength gate (`npm run test:mutation`).
+**`security.yml`** — a weekly cron and on demand: gitleaks over the full history and CodeQL
+`security-extended`; zizmor over this repository's workflow files also runs on a pull request that changes
+`.github/**` (fails on medium and above; `.github/zizmor.yml` lifts a checkout that keeps its credentials to that
+level, so `persist-credentials: false` on every checkout is enforced). A pull request's own secret scan is the
+`build` job of `ci.yml`. **`mutation.yml`** — the weekly StrykerJS strength gate (`npm run test:mutation`).
 
 ### Where the security workflow works
 
@@ -367,16 +371,15 @@ and only a GitHub Team or GitHub Enterprise plan can buy one ("You must be on a 
 Enterprise plan in order to purchase GitHub Code Security", first link). Without it the analyze step fails
 while uploading results (`Code scanning is not enabled for this repository`, HTTP 403), and a required check
 that can never pass teaches people to ignore red. A private fork therefore either gets the license, or
-deletes the `codeql` job and the required check `CodeQL (JavaScript / TypeScript) (javascript-typescript)`
-from `.github/ruleset.json` in the same commit, and keeps `gitleaks`. This template is public and keeps
-both. That is a plan boundary, not a misconfiguration — do not weaken the workflow to make it green.
+deletes the `codeql` job and keeps `gitleaks` (no required check names CodeQL). This template is public and
+keeps it. That is a plan boundary, not a misconfiguration — do not weaken the workflow to make it green.
 
 `zizmor` has no plan boundary: it audits only this repository's workflow files, and its online audits query
 the GitHub API about the actions they reference with the workflow's own read-only token. Run the same audit
 locally with `uvx zizmor@1.30.1 .github/workflows`: the version is the one the job pins and the command reads
 `.github/zizmor.yml`, so it reproduces the gate online or with `--offline`.
 
-**Dependabot** (weekly): proposes npm dependency updates.
+**Dependabot** (monthly, at most two npm pull requests): proposes dependency updates.
 
 **`dependabot-auto-merge.yml`** — on a pull request opened by Dependabot whose highest update is a patch or a
 minor, asks GitHub to enable auto-merge (squash); GitHub merges it once every required check is green. A major
@@ -651,7 +654,7 @@ Bump the floor to whatever version `npm audit` currently recommends.
 
 ## Releases
 
-Versions follow the commit types (commitlint enforces Conventional Commits): `feat` → minor, `fix` → patch, a `!` or a `BREAKING CHANGE` footer → major. `.github/workflows/release.yml` keeps one release pull request open with the next version, the `CHANGELOG.md` entry, `package.json` and the lock file; merging it tags `v<version>` and publishes the GitHub release. Nothing goes to npm — a template is forked, not installed. The starting point is `.release-please-manifest.json` (keep it equal to `package.json`); commits before `bootstrap-sha` in `release-please-config.json` are not part of the first changelog.
+There is no release automation: no release workflow, no release pull request. `CHANGELOG.md` is kept as history only, and `package.json` carries the version a fork sets by hand. Nothing goes to npm — a template is forked, not installed.
 
 ## What your fork does not inherit
 
@@ -659,9 +662,8 @@ Files travel with a fork. Settings do not. Everything the gate needs is in the f
 
 Not inherited, and each one is a switch in your own repository's settings:
 
-- **Rulesets and branch protection**, including every required status check. Until you add one, your default branch accepts any push, and the pull-request discipline this repository documents is a habit rather than a rule. Rulesets need a public repository or a paid plan: in a private fork on GitHub Free the required check is a convention you keep yourself, and a private fork without a GitHub Code Security license removes the `codeql` job and its `CodeQL (JavaScript / TypeScript) (javascript-typescript)` entry in `.github/ruleset.json` together (`docs:check` flags the entry that outlives its job; [why](#where-the-security-workflow-works)).
+- **Rulesets and branch protection**, including every required status check. Until you add one, your default branch accepts any push, and the pull-request discipline this repository documents is a habit rather than a rule. Rulesets need a public repository or a paid plan: in a private fork on GitHub Free the required check is a convention you keep yourself, and a Dependabot pull request is merged by hand; a private fork without a GitHub Code Security license removes the `codeql` job ([why](#where-the-security-workflow-works)).
 - **Actions permissions.** A fork starts with workflows disabled; GitHub asks you to enable them once, in the Actions tab. Until you do, the CI described here never runs, and a green screen means nobody looked.
-- **Permission for Actions to open pull requests.** A new repository in a personal account starts with "Allow GitHub Actions to create and approve pull requests" switched off (GitHub's default; a repository in an organization takes the organization's choice). `.github/workflows/release.yml` opens its release pull request with the workflow's own token, so until the switch is on, every release run with a pull request to open fails with "GitHub Actions is not permitted to create or approve pull requests" (seen on a repository made from this template, 2026-10-24). Turn it on under Settings → Actions → General → Workflow permissions, then Save, or run `gh api --method PUT repos/OWNER/REPO/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true`. The `RELEASE_PLEASE_TOKEN` secret described in that workflow's header makes the switch unnecessary.
 - **Auto-merge for Dependabot.** `dependabot-auto-merge.yml` needs the repository setting "Allow auto-merge" (Settings → General → Pull Requests) and a required status check on the default branch. Without either the job ends green and requests nothing. Auto-merge is only as strict as the required checks.
 - **Secret scanning and push protection**, **CodeQL**, and **Dependabot alerts.** The Dependabot CONFIG file travels; the alerts it feeds are a setting.
 - **The `gate-change` label and code owners.** The `gate-integrity` check fails a pull request that touches a gate file listed in `scripts/gate-files.json`, a gate key of `package.json`, or adds a suppression, unless the PR carries the label `gate-change`; create the label in your fork if it is missing. A gate config that imports a helper (a setup or fixtures file) needs that helper listed too: `scripts/gate-config-coverage.test.mjs` fails until the manifest names it. The label is a request for a human read, not a bypass: CI runs the pull request's own copy of the check, so only the required check plus a reviewer holds the line. A team fork adds a `CODEOWNERS` file for the manifest's paths and turns on required code-owner review. The job reads the pull request's labels from the API when it runs (the `gate-integrity.yml` workflow does not use the event payload), so a re-run of any run, an old one included, sees the labels as they are now, and twin runs queue instead of cancelling each other. This matters because a pull request opened with the label fires two events at once, and the run cancelled in favour of its twin could stay the one GitHub counted, leaving the merge blocked.

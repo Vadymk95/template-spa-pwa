@@ -11,8 +11,8 @@ import { isCrossBrowserEnabled, LAYOUT_SPEC_PATTERN } from './e2e/support/cross-
  * public route.
  *
  * Why it is not inside `verify`: it needs a second server on its own port, and `verify` already builds
- * and runs a production e2e pass. It runs as its own CI job instead, so it is mandatory on every PR and
- * cannot be forgotten, and `npm run verify:full` chains it locally.
+ * and runs a production e2e pass. It runs as the last step of `verify:full` instead, which the push
+ * runs from phase 1 on every engine, so it cannot be forgotten.
  *
  * `playwright.config.ts` must keep `dev/**` in its `testIgnore`, or the production project collects
  * these specs and runs them against `vite preview`, where the fixture route 404s — a run that passes

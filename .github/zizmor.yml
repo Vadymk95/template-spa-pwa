@@ -12,3 +12,4 @@ rules:
         # The deliberate `npm install -g npm@^11.14.0` steps; the reason is written next to them in ci.yml.
         ignore:
             - ci.yml
+            - lighthouse.yml

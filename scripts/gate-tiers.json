@@ -2,7 +2,7 @@
     "_description": "The gate discipline as data. scripts/trace-report.mjs reads this instead of hardcoding stage names; scripts/verify-push.mjs reads `phase`. Editing THIS file is how the discipline changes; the analyser names no stage. `checks.<name>.chain` is the ONE readable view of the stages a gate script runs, in order: package.json defines what runs, scripts/docs-check.mjs derives the chain from it and fails on any difference, and no other file lists the stages. Docs: .cursor/brain/VERIFICATION.md (phases + triggers).",
     "profile": "pwa",
     "phase": 0,
-    "_phaseMeaning": "0 = scaffold (pre-deploy): the push gate runs verify:scaffold:push and skips the stages only a deployed build can answer \u2014 there is no prod boundary to guard before the first deploy. 1 = deployed: the push gate runs the full verify:ci chain. Flip with a one-line commit at the FIRST DEPLOY; GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
+    "_phaseMeaning": "0 = scaffold (pre-deploy): the push gate runs verify:scaffold:push and skips the stages only a deployed build can answer \u2014 there is no prod boundary to guard before the first deploy. 1 = deployed: the push gate runs verify:full, the whole gate of this repository (stages: checks.verify:full.chain), on every engine: scripts/verify-push.mjs sets CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit for that run, runs the cross-engine selection check first and caps the workers of each Playwright stage. Flip with a one-line commit at the FIRST DEPLOY; GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
     "checks": {
         "verify:iter": {
             "class": "code",
@@ -16,12 +16,12 @@
         },
         "verify:ci": {
             "class": "code",
-            "description": "the CI chain, and what the push runs from phase 1",
+            "description": "the chain a Dependabot pull request runs in CI, and the heart of what the push runs from phase 1",
             "chain": "audit:gate -> lock:age -> verify"
         },
         "verify:full": {
             "class": "code",
-            "description": "predicts the whole CI pipeline, the dev-smoke job included",
+            "description": "what the push runs from phase 1, with CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit set by scripts/verify-push.mjs. Run by hand it covers Chromium only; the push adds the other engines",
             "chain": "verify:ci -> smoke:dev"
         },
         "verify:push": {
@@ -77,15 +77,14 @@
         }
     },
     "siblings": {
-        "_description": "The exempt list of scripts/check-test-siblings.mjs: a source file matching one of these patterns needs no test beside it, each pattern is a regex source. keys.ts files are NOT exempt here (storage keys are a contract the app depends on); the dev playground is, as it is left out of the coverage report.",
+        "_description": "The exempt list of scripts/check-test-siblings.mjs: a source file matching one of these patterns needs no test beside it, each pattern is a regex source. Every .tsx file is exempt (a page or a component is proven by the browser suite and by the tests that already exist beside it, which stay): the rule asks a test for logic, in .ts files. keys.ts files are NOT exempt here (storage keys are a contract the app depends on); the dev playground is, as it is left out of the coverage report.",
         "exempt": [
             "\\.test\\.[tj]sx?$",
+            "\\.tsx$",
             "\\.d\\.ts$",
             "\\/index\\.ts$",
             "constants\\.ts$",
             "\\/routes\\.ts$",
-            "\\/main\\.tsx$",
-            "\\/App\\.tsx$",
             "vite-env\\.d\\.ts$",
             "\\/env\\.ts$",
             "^src\\/pages\\/DevPlayground\\/",
@@ -101,7 +100,7 @@
     },
     "fontPreload": false,
     "ci": {
-        "_description": "Data for scripts/docs-check.mjs § ciSteps/rulesetContexts. allowedRunSteps lists every `run:` step in a PR-triggered workflow that legitimately runs outside `verify` (install/tooling steps, and the cross-browser/dev-smoke/lighthouse lanes AGENTS.md § the gate documents as CI-only), each with the reason it is not a check that belongs in the gate. rulesetContextAllowlist is for a required status check produced by something other than this repo's own workflows (a third-party GitHub App) — empty today.",
+        "_description": "Data for scripts/docs-check.mjs § ciSteps/rulesetContexts. allowedRunSteps lists every `run:` step in a PR-triggered workflow that legitimately runs outside `verify` (install/tooling steps, and the clean-checkout build, bundle budget and secret scan that only a machine nothing else touched can answer), each with the reason it is not a check that belongs in the gate. rulesetContextAllowlist is for a required status check produced by something other than this repo's own workflows (a third-party GitHub App) — empty today.",
         "allowedRunSteps": [
             {
                 "run": "npm install -g npm@^11.14.0",
@@ -109,42 +108,30 @@
             },
             { "run": "npm ci --ignore-scripts", "reason": "installs dependencies; not a check" },
             {
-                "run": "node scripts/ensure-playwright.mjs",
-                "reason": "installs the Playwright browsers the gate needs; in the cross-browser image it only proves the image carries this version's builds; not a check"
-            },
-            {
-                "run": "version=\"$(jq -r '.packages[\"node_modules/@playwright/test\"].version' package-lock.json)\"",
-                "reason": "reads the locked @playwright/test version, the one source of the Playwright image tag; not a check"
-            },
-            {
-                "run": "[[ \"${version}\" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo \"package-lock.json has no plain @playwright/test version: ${version}\" >&2; exit 1; }",
-                "reason": "fails the version job when the lock file holds no plain x.y.z version, so no malformed image tag is built; not a check"
-            },
-            {
-                "run": "echo \"version=${version}\" >> \"$GITHUB_OUTPUT\"",
-                "reason": "hands that version to the cross-browser job as a job output for its image tag; not a check"
-            },
-            {
                 "run": "npm run build",
-                "reason": "the production build the cross-browser and lighthouse jobs measure against; not a check"
+                "reason": "the build job's production build from a clean checkout; the push builds too, inside verify:ci, so this only re-proves it on a machine nothing else touched"
             },
             {
-                "run": "npm run perf:ci -- --collect.settings.chromeFlags=--no-sandbox",
-                "reason": "the lighthouse lane, deliberately CI-only: one run on a shared runner, warn-only budgets except accessibility, not a required check; AGENTS.md names it"
+                "run": "npm run size:check",
+                "reason": "the bundle budget, read right after the build job's build; the push runs it inside verify:ci too"
             },
             {
-                "run": "node scripts/check-cross-browser-selection.mjs",
-                "reason": "fails loud on a testMatch that silently selects zero tests; not a lint/type/unit check"
+                "run": "curl --fail --silent --show-error --location --output \"${RUNNER_TEMP}/gitleaks.tar.gz\" \"https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz\"",
+                "reason": "downloads the pinned gitleaks release tarball in the build job; an install step, not a check"
+            },
+            {
+                "run": "echo \"${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz\" | sha256sum --check",
+                "reason": "holds that tarball to its pinned SHA-256 before it is extracted, so a swapped release file fails the job; part of the install, not a check of this repo's code"
+            },
+            {
+                "run": "tar --extract --gzip --file \"${RUNNER_TEMP}/gitleaks.tar.gz\" --directory \"${RUNNER_TEMP}\" gitleaks",
+                "reason": "extracts only the gitleaks binary from the verified tarball; an install step, not a check"
+            },
+            {
+                "run": "\"${RUNNER_TEMP}/gitleaks\" git --redact --verbose --exit-code 1",
+                "reason": "the secret scan over every commit of the checkout; it needs the full git history and a release binary, so it has no place in the offline verify chain"
             },
             { "run": "npm run verify:ci", "reason": "the gate itself" },
-            {
-                "run": "npm run smoke:dev",
-                "reason": "the dev-smoke/content-stress lane, deliberately CI-only per AGENTS.md § the gate"
-            },
-            {
-                "run": "npm run test:e2e:prod",
-                "reason": "the cross-browser lane, deliberately CI-only per AGENTS.md § the gate"
-            },
             {
                 "run": "PR_LABELS=\"$(gh api \"repos/$REPOSITORY/pulls/$PR_NUMBER\" --jq '[.labels[].name]')\"",
                 "reason": "reads the pull request's current labels from the API for the next line; the labels exist only on the pull request, so no local chain can read them"
@@ -242,7 +229,7 @@
             "requiresMainCheckout": false
         },
         "commit": {
-            "description": "Husky pre-commit (.husky/pre-commit): staged autofix, the TDD sibling gate, then the repo-wide cheap checks. Those run as direct commands, not traced npm scripts, so this moment is declared for completeness.",
+            "description": "Husky pre-commit (.husky/pre-commit): staged autofix, the TDD sibling gate, then the docs-drift check when docs are staged. The repo-wide checks are the push's (a drift that survives a partial stage fails there). The hook runs direct commands, not traced npm scripts, so this moment is declared for completeness.",
             "expected": ["docs:check"],
             "forbidden": [],
             "budgetSeconds": 15,
@@ -258,7 +245,7 @@
             "requiresMainCheckout": false
         },
         "push": {
-            "description": "Husky pre-push -> verify:push (phase-aware). Runs at every push, never shortened by what the diff touched. The harness tests run in gatelaw, so this repository lists none to leave out and the push prints that all its harness self-tests run.",
+            "description": "Husky pre-push -> verify:push (phase-aware). The push runs the whole gate: verify:full from phase 1, on every engine. Runs at every push, never shortened by what the diff touched. The harness tests run in gatelaw, so this repository lists none to leave out and the push prints that all its harness self-tests run.",
             "expected": ["verify:push"],
             "forbidden": [],
             "runsRegardlessOfDiff": true,

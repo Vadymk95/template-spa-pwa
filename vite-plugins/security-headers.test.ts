@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { API_DEFAULT_URL } from '../src/lib/constants.ts';
 import {
     apiOrigin,
     buildContentSecurityPolicy,
@@ -13,7 +14,6 @@ import {
     renderHeadersFile,
     securityHeaders
 } from './security-headers';
-import { API_DEFAULT_URL } from '../src/lib/constants.ts';
 
 const sha256 = (text: string): string =>
     `'sha256-${createHash('sha256').update(text).digest('base64')}'`;

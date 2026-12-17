@@ -12,8 +12,9 @@ fi
 # verify:push is PHASE-AWARE (scripts/verify-push.mjs reads scripts/gate-tiers.json):
 # phase 0 (scaffold, pre-deploy) runs verify:scaffold:push and loudly SKIPS the stages that need a
 # build — no prod boundary exists yet to guard; phase 1 (deployed)
-# runs the full verify:ci chain, which is the same script CI runs, so a green pre-push keeps predicting a
-# green pipeline. The harness tests live in gatelaw, so no push leaves a test out. GATE_PHASE=full runs
+# runs the whole gate, verify:full, on every browser engine.
+# Remote CI runs it only for a Dependabot pull request. The harness tests live in gatelaw, so no push
+# leaves a test out. GATE_PHASE=full runs
 # every stage for one push; Prettier still reads .prettiercache. The run that skips nothing:
 # rm -f .prettiercache && GATE_PHASE=full git push
 # Pushing implies network, so the network-bound checks run in both phases.
@@ -23,6 +24,7 @@ npm run verify:push || {
     echo "❌ verify:push failed. Fix before push."
     echo "   Lint or formatting: npm run fix && git add -u"
     echo "   Playwright browsers are installed by scripts/ensure-playwright.mjs"
+    echo "   Touched routing or i18n? The content-stress fixture runs in this push from phase 1 (verify:full); to look now: npm run smoke:dev"
     echo "   Port 4173 busy? The gate clears its own stray; a foreign server means: move that lane."
     exit 1
 }

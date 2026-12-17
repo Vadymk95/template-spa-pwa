@@ -137,7 +137,7 @@ Auto-update silently force-reloads tabs and destroys mid-session form state. The
 
 - **Risk:** zod 4 probes for JIT support with `new Function('')` when the first schema is built. Under this policy
   that is a CSP violation (Firefox writes it to the console; Chromium raises only a `securitypolicyviolation` event),
-  and the required `cross-browser` job goes red while the Chromium suite can look green. A module that builds a
+  and the push's Firefox run goes red while the Chromium suite can look green. A module that builds a
   schema while it loads, before the switch is set, brings the probe back, so a switch kept in one consumer
   (`src/env.ts`) was protected by import order alone.
 - **Mitigation:** `src/lib/zod.ts` calls `z.config({ jitless: true })` and re-exports `z`. Every module under `src`

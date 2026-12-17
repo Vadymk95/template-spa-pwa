@@ -67,7 +67,7 @@ Reference: `PWA.md`. Quick map:
 
 ### Perf and a11y gates
 
-- **Lighthouse-CI**: `lighthouserc.json` holds the assertions (the only copy of the budgets); `npm run perf:ci` runs them against the preview build, the CI `lighthouse` job runs them as one non-required run where every budget but accessibility only warns. Change a budget in the assertions block, never by silently weakening; a relaxed budget gets a `DECISIONS.md` entry.
+- **Lighthouse-CI**: `lighthouserc.json` holds the assertions (the only copy of the budgets); `npm run perf:ci` runs them against the preview build, `lighthouse.yml` runs them weekly as one non-required run where every budget but accessibility only warns. Change a budget in the assertions block, never by silently weakening; a relaxed budget gets a `DECISIONS.md` entry.
 - **axe**: `e2e/a11y.spec.ts` scans home / login / 404 / `/dashboard` and fails on any `serious` or `critical` violation. Its `scan()` helper opts in the `target-size` rule (WCAG 2.2 SC 2.5.8) and waits for the page `h1` before scanning. A new route is added to that spec in the same change.
 
 ### Feature flags — pluggable provider

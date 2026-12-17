@@ -7,6 +7,7 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 
 | Entry                                                                                    | Date    | Status   |
 | ---------------------------------------------------------------------------------------- | ------- | -------- |
+| The push is the whole gate; CI is one build job | 2026-12 | in force |
 | The harness and its tests live in gatelaw, and a sync copies them | 2026-11 | in force |
 | The report lists the last pushes and a guard keeps the moments map whole | 2026-11 | in force |
 | A trace row names its commit and the red step | 2026-11 | in force |
@@ -14,7 +15,6 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 | A log keeps four coverage totals and a command's first and last lines | 2026-11 | in force |
 | A script reads a child's whole output and a full phase says its caches | 2026-11 | in force |
 | Stryker runs the suite in the `forks` pool, as `vitest run` does                         | 2026-11 | in force |
-| Cross-browser runs in the Playwright image                                               | 2026-11 | in force |
 | Inter is self-hosted by default                                                          | 2026-11 | in force |
 | A browser subscription started in an effect is released                                  | 2026-11 | in force |
 | The commit hook formats every file the push gate checks for format                       | 2026-11 | in force |
@@ -42,7 +42,7 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 | Guard and coverage audit fixes                                                           | 2026-10 | in force |
 | Override floors carry a major cap                                                        | 2026-10 | in force |
 | Playwright `maxFailures: 10` on the gate run and in CI                                   | 2026-10 | in force |
-| Agent limits in a committed `.claude/settings.json`; one Dependabot group; release token | 2026-09 | in force |
+| Agent limits in a committed `.claude/settings.json`; one Dependabot group                | 2026-09 | in force |
 | Test toolchain: Stryker 10 and jsdom 30, vitest held                                     | 2026-09 | in force |
 | `size-limit` per-chunk brotli budget                                                     | 2026-09 | in force |
 | The gate is `verify`; `verify` is a superset of CI                                       | 2026-07 | in force |
@@ -71,6 +71,32 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 | Vite 8 with Rolldown, plugin-react 6 and vendor chunks                                   | 2026-03 | in force |
 | No FSD architecture in this template                                                     | 2026-03 | in force |
 | Zustand for client state, TanStack Query for server state                                | 2026-03 | in force |
+
+## [2026-12] The push is the whole gate; CI is one build job
+
+**Context**: one person with agents on a metered plan. A pull request ran five jobs, 8 to 13 billed minutes (11 on
+average over the last five green runs, 2026-11-29 to 2026-12-17), plus three security jobs, for work the push had just
+done on the author's machine.
+
+**Decision**: from phase 1 the push runs `verify:full` on three engines with a worker cap per Playwright stage
+(`scripts/verify-push.mjs`). A pull request into the default branch runs one job (clean install, production build,
+bundle budget, gitleaks over the history); a Dependabot pull request runs the CI gate chain in a second job instead,
+because it never passes a push. Nothing runs on a push to the default branch, `lighthouse.yml` is weekly, Dependabot
+is monthly with at most two npm pull requests, and there is no release automation. The required checks are in
+`.github/ruleset.json`. The tier law's CI bullet in `AGENTS.md` is the one place that says it in prose.
+
+**Consequences**:
+
+- At phase 0 the pull request job is the only production build check before the first deploy.
+- The commit hook no longer runs the repo-wide checks: the push runs them, so a drift that `lint-staged` leaves in a
+  partly staged file surfaces there, one step later.
+- The sibling rule asks for a test beside logic in `.ts` files; a `.tsx` page or component is exempt, and the tests that
+  exist stay.
+- A private repository on GitHub Free takes no ruleset: a Dependabot pull request is merged by hand there.
+- A defect the old CI would have caught that reaches the default branch twice in a month returns the browser suite to
+  remote CI.
+
+**Status**: in force. **Evidence**: `.github/workflows/ci.yml`, `scripts/ci-workflow.test.mjs`.
 
 ## [2026-11] The harness and its tests live in gatelaw, and a sync copies them
 
@@ -193,38 +219,6 @@ test file fails when an `include` pattern starts with `**`, the form that would 
 
 **Status**: in force. **Evidence**: `scripts/mutation-scope.test.mjs`, `stryker.config.json`.
 
-## [2026-11] Cross-browser runs in the Playwright image
-
-**Decision**: the `cross-browser` job runs in `mcr.microsoft.com/playwright:v<version>-resolute`, which ships the
-browsers and the libraries they link against, so the job installs nothing from apt. The `playwright-image` job reads
-`<version>` from `package-lock.json`.
-
-**Context**: `playwright install-deps` on the runner's apt stalled: 12 of 152 steps took over 150 s or went red, on 3
-of 13 days from 2026-10-16 to 2026-11-10. A loop of three tries could not outlast a slow mirror, and one master run
-went red after 9 minutes.
-
-**Consequences**:
-
-- One source for the version: the npm update that moves `@playwright/test` moves the image. Dependabot does not bump a
-  tag inside a workflow file, so a literal tag would lag every update.
-- `cross-browser` needs `playwright-image` and runs on `if: ${{ !cancelled() }}`. A job skipped because a job it needs
-  failed reports success, and `cross-browser` is a required check; run instead, an empty version fails container setup.
-- `-resolute` is Ubuntu 26.04, the release of `ubuntu-latest` when the job moved, so the per-release Firefox and WebKit
-  builds and the font packages stayed the same. `--user 1001` is the runner's uid, Playwright's documented setting.
-- Node still comes from setup-node (24.x); the image's own Node is not relied on.
-- A version with no published image fails at container setup, red, naming the tag.
-- The app bundles Inter at build time and `vite-plugin-webfont-dl` (`vite.config.ts`) serves it on the dev server too,
-  so Latin text renders in Inter on every engine wherever the job runs. Only glyphs Inter lacks, and text drawn before
-  Inter loads, use the machine's fallback font: in the image that is WenQuanYi Zen Hei for `sans-serif`.
-
-Measured on pull request #111: six attempts on 2026-11-10, each paired with the old job on the same commit. The image
-job took a median 133 s (118 to 173 s), 20 to 38 s of it container setup; the old job 155 s (138 to 272 s), 24 to 91 s
-of it `install-deps`. Apt lines: 0 against 188. Both ran 33 and 3 tests, all passed. Before Inter shipped the pages
-differed (document height at 390 px: 3557 on the runner, 3282 in the image); since then the built app has the same
-boxes, size and font (Inter) in both on three engines. Fallback: DejaVu Sans (runner), WenQuanYi Zen Hei (image).
-
-**Status**: in force. **Evidence**: `.github/workflows/ci.yml`, `scripts/ci-cross-browser-image.test.mjs`.
-
 ## [2026-11] Inter is self-hosted by default
 
 **Decision**: `webFontUrls` in `app.config.ts` holds the Google Fonts stylesheet URL for Inter
@@ -233,8 +227,8 @@ font empties the list.
 
 **Context**: with the list empty, `--font-sans` named Inter first but no machine without Inter installed had it, so
 the page took the machine's own sans-serif: DejaVu Sans on the GitHub runner, WenQuanYi Zen Hei in the Playwright image
-(Chromium over CDP). Measured in CI on the pull request that moved `cross-browser` into that image, the document height
-moved between the two: 3557 px against 3282 px at a 390 px viewport, 1971 px against 1856 px at 1440 px. The geometry
+(Chromium over CDP). Measured in CI, the document height
+moved between a runner and a Playwright image: 3557 px against 3282 px at a 390 px viewport, 1971 px against 1856 px at 1440 px. The geometry
 specs then measured a font nobody ships.
 
 **Consequences**:
@@ -588,8 +582,8 @@ compares `vite preview` with `dist/_headers`.
 **Context**: `perf:ci` existed and ran in no pipeline, so the Lighthouse budgets gated nothing (the shape of the
 `verify:pwa` hole in "The gate is `verify`").
 
-**Decision**: `ci.yml` has a `lighthouse` job: build, then `npm run perf:ci` against `vite preview` with the budgets in
-`lighthouserc.json`. It runs parallel to the other jobs, is NOT a required check, and stays out of `verify` and
+**Decision**: `lighthouse.yml` runs weekly and on demand: build, then `npm run perf:ci` against `vite preview` with the
+budgets in `lighthouserc.json`. It is NOT a required check, runs on no pull request, and stays out of `verify` and
 `verify:ci`, so the push gate pays nothing. `--no-sandbox` is a CLI argument in CI only. `startServerReadyPattern` is
 `Local`, not `Local:`: vite colours the label, so `Local:` never matched under CI colours and every run waited out the
 30 s ready timeout.
@@ -599,7 +593,7 @@ accessibility score is a finding; a yellow performance number is a signal (artif
 accessibility fails with no change that explains it, raise `numberOfRuns` to 3 on one URL before relaxing the budget.
 Three runs over several URLs and form factors stays rejected (REJECT list).
 
-**Status**: in force. **Evidence**: PR #75; `.github/workflows/ci.yml` (`lighthouse` job), `lighthouserc.json`.
+**Status**: in force. **Evidence**: PR #75; `.github/workflows/lighthouse.yml`, `lighthouserc.json`.
 
 ## [2026-10] Dependency holds are a checked file
 
@@ -669,10 +663,11 @@ not another guess.
 **Context**: the SHA pins ("Every GitHub Action is SHA-pinned") are only as good as the check that notices the next
 unpinned `uses:`; nothing did, and `persist-credentials` appeared 0 times against 7 checkouts.
 
-**Decision**: `security.yml` has a third job, `Workflow audit (zizmor)`, on the workflow's existing triggers. It runs
+**Decision**: `security.yml` has a third job, `Workflow audit (zizmor)`, on a pull request that changes `.github/**` and on the weekly
+schedule. It runs
 `zizmorcore/zizmor-action` (SHA-pinned, zizmor `version: 1.30.1`), audits `.github/workflows` online, reads
-`.github/zizmor.yml`, writes annotations, and fails on `min-severity: medium`. The job name is a required context in
-`.github/ruleset.json`. Every `actions/checkout` carries `persist-credentials: false`.
+`.github/zizmor.yml`, writes annotations, and fails on `min-severity: medium`. It is not a required check (a
+path-filtered job reports nothing on other pull requests). Every `actions/checkout` carries `persist-credentials: false`.
 
 **Consequences**:
 
@@ -682,19 +677,16 @@ unpinned `uses:`; nothing did, and `persist-credentials` appeared 0 times agains
   ignore entry.
 - Dependabot moves the action's SHA, not its `version:` input. A newer zizmor is a deliberate edit of `version`.
 
-**Guard**: `docs:check` keeps the job name and `.github/ruleset.json` consistent (`rulesetContexts`).
-
 **Status**: in force. **Evidence**: PR #69; `.github/zizmor.yml`.
 
 ## [2026-10] Every GitHub Action is SHA-pinned
 
 **Context**: a floating `@vN` tag stays movable; GitHub's immutable releases protect only releases whose publisher
-opted in (of the six pinned releases on 2026-10-04, four were not immutable, `release-please-action` among them, and it
-runs with a write token).
+opted in (of the six pinned releases on 2026-10-04, four were not immutable).
 
 **Decision**: every `uses:` in `.github/workflows/*.yml` is pinned to a full 40-hex commit SHA with the released version
 as a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`). Dependabot's `github-actions` ecosystem rewrites the
-SHA and the comment together. `release.yml` and `security.yml` default to `permissions: contents: read`; only the job
+SHA and the comment together. `ci.yml` and `security.yml` default to `permissions: contents: read`; only the job
 that needs write grants it.
 
 **Consequences**: `SECURITY.md` carries the disclosure policy. zizmor (above) enforces the pin on every PR.
@@ -754,7 +746,7 @@ capped at 10, 21 s; capped at 5, 15 s with half the failing neighbours reported.
 
 **Status**: in force. **Evidence**: a12c2db; `maxFailures` in `playwright.config.ts`.
 
-## [2026-09] Agent limits in a committed `.claude/settings.json`; one Dependabot group; release token
+## [2026-09] Agent limits in a committed `.claude/settings.json`; one Dependabot group
 
 **Decision**: `.claude/settings.json` is tracked. In every permission mode it denies reading `.env` files other than the
 example, editing itself, force pushes, `--no-verify`, `git reset --hard` and `git clean -f`; it asks before edits of the
@@ -764,9 +756,7 @@ Cursor and Codex do not read the file.
 
 **Dependabot**: one `minor-and-patch` group carries every non-major update (two groups rewrote `package-lock.json` and
 the second PR conflicted), except the `size-limit` pair, which is excluded from it and lives in its own `size-limit`
-group; a major still opens its own PR. **Release token**: `release.yml` passes
-`secrets.RELEASE_PLEASE_TOKEN || github.token`; with the secret absent, release PR runs wait in `action_required` for one
-approval, with a fine-grained PAT they get CI like any PR.
+group; a major still opens its own PR.
 
 **Consequences**: `-uf` and a trailing `-n` still get past the git rules; more wildcards would catch commit messages,
 so they stay documented, not chased.
@@ -817,7 +807,7 @@ pipeline or none, so a green local gate did not predict a green CI.
 
 **Decision**: every check lives in `package.json`, never only in a workflow file. `verify` holds all offline checks,
 e2e included (preview-mode e2e catches SW and CSP regressions before CI). `verify:ci` is
-what the CI `validate` job runs, and `.husky/pre-push` runs the phase-aware `verify:push` (`scripts/gate-tiers.json`;
+what the CI `verify` job runs for a Dependabot pull request, and `.husky/pre-push` runs the phase-aware `verify:push` (`scripts/gate-tiers.json`;
 tier law in `AGENTS.md` § Commands). The network-bound checks need the network, so they are in `verify:ci` only; `audit:gate` fails closed (high
 or critical advisory, expired or stale allowance, its own failure) and `scripts/audit-gate.test.mjs` covers those paths.
 
@@ -828,9 +818,9 @@ or critical advisory, expired or stale allowance, its own failure) and `scripts/
 - The one allowance, `GHSA-fc5q-39xc-vjpf` (picomatch, high, taken 2026-11-18), was removed on 2026-11-19: GitHub
   withdrew the advisory on 2026-11-18 (`withdrawn_at` 15:38:56Z), npm stopped reporting it, and the stale check failed
   every push until the entry went.
-- Pre-commit is repo-scoped: `lint-staged` restores unstaged hunks after fixing, so drift survived the commit. The hook
-  also runs the TDD sibling gate (against the index; `verify` repeats it over the branch with `--range`), then the repo-wide cheap checks (the list is `.husky/pre-commit`). A hook that commits for
-  you is not adopted: it would sweep other dirty files into the commit.
+- The commit hook runs `lint-staged`, the TDD sibling gate (against the index; `verify` repeats it over the branch with
+  `--range`) and the docs check when docs are staged. A hook that commits for you is not adopted: it would sweep other
+  dirty files into the commit.
 - `scripts/ensure-playwright.mjs` parses `Install location:` from `playwright install --dry-run`, because a name check
   fails open across a Playwright bump; `scripts/ensure-playwright.test.mjs` pins the stale-cache case.
 
@@ -915,7 +905,7 @@ pages): two consumers, one definition. States are `minimal` / `typical` / `long`
 
 **Consequences**:
 
-- The fixture is dev-only, so `vite preview` cannot reach it: it runs under `verify:full` and the `dev-smoke` CI job.
+- The fixture is dev-only, so `vite preview` cannot reach it: it runs under `verify:full`, which the push runs from phase 1.
   `playwright.config.ts` MUST keep `dev/**` in `testIgnore`, or the production project collects the dev spec and the
   coverage becomes an illusion that reports a pass.
 - Counts are derived, never literal: the fixture publishes `data-stress-total` and the spec compares what it found.
@@ -1093,9 +1083,10 @@ Do not re-litigate without the stated lift. Each lifts on an event, not a date.
 ## [2026-04] Security workflow separate from build CI
 
 **Decision**: `.github/workflows/security.yml` runs gitleaks, CodeQL (JavaScript / TypeScript, `security-extended`) and
-the zizmor job on PR, push to `master` and a weekly schedule. It does not duplicate `ci.yml`.
+the zizmor job on a weekly schedule; zizmor also runs on a pull request that changes `.github/**`. A pull request's own
+secret scan is the `build` job of `ci.yml`.
 
-**Consequences**: slow, policy-heavy scans do not couple to every `ci.yml` run, yet still gate merges and catch drift.
+**Consequences**: slow, policy-heavy scans do not couple to every `ci.yml` run and catch drift weekly.
 
 **Status**: in force. **Evidence**: fe054f5; `.github/workflows/security.yml`.
 

@@ -1,7 +1,8 @@
 // The isSrcLogic cases of check-test-siblings.test.mjs, run against the exempt list this repository
 // declares under `siblings.exempt` in scripts/gate-tiers.json. The list is the part of the gate people
 // edit, and the kit's script keeps its own default; these cases pin what this repository's list is FOR
-// (the dev playground is exempt, a store or PWA keys file is not). The rest of that file lives in gatelaw.
+// (the dev playground is exempt, a store or PWA keys file is not; logic in a .ts file needs a test, a
+// .tsx page or component does not). The rest of that file lives in gatelaw.
 import { describe, expect, it } from 'vitest';
 
 import { isSrcLogic as isSrcLogicWith, readPolicy } from './check-test-siblings.mjs';
@@ -27,9 +28,25 @@ describe('isSrcLogic', () => {
         'src/lib/utils.ts',
         'src/hooks/usePwaUpdate.ts',
         'src/store/auth/authStore.ts',
-        'src/components/common/PwaUpdateToast/PwaUpdateToast.tsx'
+        'src/router/guards.ts',
+        'src/lib/api/client.ts'
     ])('treats %s as logic that needs a test', (file) => {
         expect(isSrcLogic(file)).toBe(true);
+    });
+
+    it.each([
+        'src/components/common/PwaUpdateToast/PwaUpdateToast.tsx',
+        'src/components/common/PwaUpdateToast/index.tsx',
+        'src/pages/HomePage/HomePage.tsx',
+        'src/hocs/ProtectedRoute.tsx',
+        'src/App.tsx',
+        'src/main.tsx'
+    ])('lets the component %s pass without a test beside it', (file) => {
+        expect(isSrcLogic(file)).toBe(false);
+    });
+
+    it('keeps the logic hook next to a component in the rule', () => {
+        expect(isSrcLogic('src/components/common/PwaUpdateToast/usePwaUpdateToast.ts')).toBe(true);
     });
 
     it.each([
@@ -69,10 +86,10 @@ describe('isSrcLogic', () => {
         // directories, not any directory with that name. Each path below contains
         // the segment somewhere OTHER than the start, which is what makes these
         // cases catch an un-anchoring.
-        expect(isSrcLogic('src/features/editor/components/ui/Toolbar.tsx')).toBe(true);
+        expect(isSrcLogic('src/features/editor/components/ui/toolbarState.ts')).toBe(true);
         expect(isSrcLogic('src/features/editor/mocks/fixtures.ts')).toBe(true);
         expect(isSrcLogic('src/features/editor/test/helpers.ts')).toBe(true);
-        expect(isSrcLogic('src/features/demo/pages/DevPlayground/Panel.tsx')).toBe(true);
+        expect(isSrcLogic('src/features/demo/pages/DevPlayground/panelState.ts')).toBe(true);
         // `constants.ts$` is an exact filename, not a prefix.
         expect(isSrcLogic('src/lib/constantsFactory.ts')).toBe(true);
     });

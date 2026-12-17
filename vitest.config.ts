@@ -11,6 +11,28 @@ const viteConfig =
         ? viteConfigFn({ command: 'build', mode: 'test' })
         : viteConfigFn;
 
+const DOM_SETUP = 'src/test/setup.ts';
+
+// One home for the choice of environment: a file runs in jsdom when it lives under `src/`, and in node
+// anywhere else. A new build-tooling test under `scripts/` therefore lands in node with no pragma, and
+// pays no jsdom setup (about half the suite never touches a DOM). A tooling test that does need a DOM
+// opts in with `// @vitest-environment jsdom` on its first line.
+//
+// Both lists start at the repo root: a pattern that starts with `**` would reach into the sandbox a failed
+// Stryker run leaves behind (`scripts/mutation-scope.test.mjs`).
+//
+// `scripts/**` is deliberately `.mjs`: it sits outside every tsconfig project, so a `.ts` test there would
+// fail ESLint's project service.
+const DOM_TESTS = ['src/**/*.{test,spec}.{ts,tsx}'];
+const NODE_TESTS = [
+    'vite-plugins/**/*.{test,spec}.{ts,tsx}',
+    'scripts/**/*.{test,spec}.mjs',
+    // Pure helpers shared by the Playwright specs. `.test.ts` here runs in Vitest and
+    // `.spec.ts` runs in Playwright — the two runners must not collect each other's files,
+    // which is why both configs carry the matching ignore.
+    'e2e/support/**/*.test.ts'
+];
+
 // Characters picomatch reads as pattern syntax: in a literal path each one has to be escaped.
 const GLOB_SYNTAX = /[\\()[\]{}!+@*?|]/g;
 
@@ -20,10 +42,13 @@ const GLOB_SYNTAX = /[\\()[\]{}!+@*?|]/g;
 // itself, and a `**` does not cross a dot-directory, so a checkout under `.worktrees/` matched nothing.
 // A literal path anchored at the checkout matches from wherever it lives; the only wildcard is the
 // config file's extension. The vite config is in the list because this config merges it.
+// The DOM project's setup file is listed here itself: the runner adds a ROOT `setupFiles` entry to the
+// triggers, but this one sits in a project (the node project must not load it), and an edit to it can change
+// every DOM test.
 export const forceRerunTriggersFor = (root: string): string[] => {
     const anchor = root.split(path.sep).join('/').replace(GLOB_SYNTAX, '\\$&');
 
-    return [`${anchor}/package.json`, `${anchor}/{vitest,vite}.config.*`];
+    return [`${anchor}/package.json`, `${anchor}/{vitest,vite}.config.*`, `${anchor}/${DOM_SETUP}`];
 };
 
 export default mergeConfig(
@@ -39,9 +64,28 @@ export default mergeConfig(
             // Resetting before each test returns a mock to the implementation it was created with, so
             // the order of the tests in a file cannot decide a verdict.
             mockReset: true,
-            environment: 'jsdom',
-            setupFiles: ['./src/test/setup.ts'],
-            // The runner adds `setupFiles` to this list itself, so the setup file is covered as well.
+            // No root `include`: an inline project with `extends: true` MERGES array options with the root's,
+            // so a root list would put every file in both projects. Each project names its own.
+            projects: [
+                {
+                    extends: true,
+                    test: {
+                        name: 'dom',
+                        environment: 'jsdom',
+                        include: DOM_TESTS,
+                        setupFiles: [`./${DOM_SETUP}`]
+                    }
+                },
+                {
+                    extends: true,
+                    test: {
+                        name: 'node',
+                        environment: 'node',
+                        include: NODE_TESTS
+                    }
+                }
+            ],
+            // The DOM project's setup file is in this list (see `forceRerunTriggersFor`).
             forceRerunTriggers: forceRerunTriggersFor(import.meta.dirname),
             coverage: {
                 provider: 'v8',
@@ -81,20 +125,7 @@ export default mergeConfig(
                     functions: 60,
                     branches: 48
                 }
-            },
-            // `scripts/**` is deliberately `.mjs`: it sits outside every tsconfig
-            // project, so a `.ts` test there would fail ESLint's project service.
-            // Coverage `include` stays `src/**`, so build tooling cannot inflate
-            // or dilute the thresholds.
-            include: [
-                'src/**/*.{test,spec}.{ts,tsx}',
-                'vite-plugins/**/*.{test,spec}.{ts,tsx}',
-                'scripts/**/*.{test,spec}.mjs',
-                // Pure helpers shared by the Playwright specs. `.test.ts` here runs in Vitest and
-                // `.spec.ts` runs in Playwright — the two runners must not collect each other's files,
-                // which is why both configs carry the matching ignore.
-                'e2e/support/**/*.test.ts'
-            ]
+            }
         }
     })
 );

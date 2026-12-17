@@ -241,7 +241,7 @@ src/
 ### TypeScript Configuration
 
 - **Path Aliases:** `@/*` → `./src/*`; `@locales/*` → `./public/locales/*`
-- **Strict Mode:** enabled across `tsconfig.app.json`, `tsconfig.node.json`, `tsconfig.vitest.json` and `tsconfig.e2e.json`, with `noUncheckedIndexedAccess` and `noImplicitOverride` on
+- **Strict Mode:** enabled across `tsconfig.app.json`, `tsconfig.node.json` and `tsconfig.e2e.json`, with `noUncheckedIndexedAccess` and `noImplicitOverride` on
 - **Project References:** split configs for app, node scripts, unit tests and the browser specs (`e2e/`, the Playwright configs)
 
 ### Vite Configuration

@@ -92,7 +92,12 @@ describe('mutation runs the suite in the pool `vitest run` uses', () => {
 // pattern that starts with `**` would reach into the copy and run its tests (template-next-seo's include
 // is such a wildcard, and `vitest run` collected the copy there until its `exclude` named the directory).
 describe('vitest leaves the Stryker sandbox out of the suite', () => {
-    const include = vitestConfig.test?.include ?? [];
+    // The `include` lists live in the projects (a root list would merge into each of them); the root
+    // list, if one is ever added, counts too.
+    const include = [
+        ...(vitestConfig.test?.include ?? []),
+        ...(vitestConfig.test?.projects ?? []).flatMap((project) => project.test?.include ?? [])
+    ];
 
     it('reads the include list, fail-closed', () => {
         expect(include.length, 'no `test.include` found in vitest.config.ts').toBeGreaterThan(0);

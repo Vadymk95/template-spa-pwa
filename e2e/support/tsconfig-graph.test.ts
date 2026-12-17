@@ -93,4 +93,33 @@ describe('the tsc -b graph', () => {
 
         expect(expected.filter((name) => !checked.has(name))).toEqual([]);
     });
+
+    it('type-checks every unit test and the vitest config', () => {
+        const checked = new Set(
+            graph().flatMap(({ parsed }) => parsed.fileNames.map((name) => relative(ROOT, name)))
+        );
+        const expected = [
+            ...['src', 'vite-plugins']
+                .flatMap(listFiles)
+                .filter((name) => /\.test\.tsx?$/.test(name)),
+            'vitest.config.ts'
+        ];
+
+        expect(expected.filter((name) => !checked.has(name))).toEqual([]);
+    });
+
+    it('lists no file in two projects, so tsc -b checks each file once', () => {
+        const owners = new Map<string, string[]>();
+        for (const { file, parsed } of graph()) {
+            for (const name of parsed.fileNames) {
+                owners.set(relative(ROOT, name), [
+                    ...(owners.get(relative(ROOT, name)) ?? []),
+                    file
+                ]);
+            }
+        }
+        const twice = [...owners].filter(([, projects]) => projects.length > 1);
+
+        expect(twice).toEqual([]);
+    });
 });

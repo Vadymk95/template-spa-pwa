@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import vitestConfig from '../vitest.config.ts';
+
 // `process.cwd()` rather than `import.meta.url`: under Vitest the module URL is not a `file:` URL.
 const config = () => readFileSync(join(process.cwd(), 'vitest.config.ts'), 'utf8');
 
@@ -25,5 +27,37 @@ describe('vitest.config.ts', () => {
     // prints the four totals, and a missed threshold is still named.
     it('prints the four totals in the terminal, not a row per file', () => {
         expect(config()).toMatch(/^\s*reporter:\s*\['text-summary',/m);
+    });
+
+    // Half the suite never touches a DOM, and jsdom costs setup time in every file it is given. The
+    // environment is chosen by folder here, in one place, so a new `scripts/` test lands in node with no
+    // pragma and a new `src/` test keeps the DOM it was written against.
+    describe('environment by folder', () => {
+        const projects = vitestConfig.test?.projects ?? [];
+        const projectIn = (environment) =>
+            projects.find((p) => p.test?.environment === environment);
+
+        it('has exactly one jsdom project and one node project', () => {
+            expect(projects.map((p) => p.test?.environment).sort()).toEqual(['jsdom', 'node']);
+        });
+
+        it('runs the tests under src in jsdom, with the DOM setup file', () => {
+            const dom = projectIn('jsdom').test;
+
+            expect(dom.include.every((pattern) => pattern.startsWith('src/'))).toBe(true);
+            expect(dom.setupFiles).toEqual(['./src/test/setup.ts']);
+        });
+
+        it('runs build-tooling tests in node, without the DOM setup file', () => {
+            const node = projectIn('node').test;
+
+            expect(node.include).toContain('scripts/**/*.{test,spec}.mjs');
+            expect(node.include.some((pattern) => pattern.startsWith('src/'))).toBe(false);
+            expect(node.setupFiles ?? []).toEqual([]);
+        });
+
+        it('inherits the root options in both projects, so no mock or focus rule is skipped', () => {
+            expect(projects.every((p) => p.extends === true)).toBe(true);
+        });
     });
 });

@@ -126,7 +126,7 @@ export default defineConfig([
             'import-x/resolver-next': [
                 createTypeScriptImportResolver({
                     alwaysTryTypes: true,
-                    // Root solution tsconfig (`references` → app, node, vitest, e2e); one project = no multi-project warn.
+                    // Root solution tsconfig (`references` → app, node, e2e); one project = no multi-project warn.
                     // Anchored at this folder like `tsconfigRootDir` above: a relative path is read from
                     // the directory lint started in, and from any other folder every `@/` import
                     // stops resolving.

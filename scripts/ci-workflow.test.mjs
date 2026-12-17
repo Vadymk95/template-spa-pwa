@@ -18,6 +18,10 @@ const NOT_DEPENDABOT = `${AUTHOR} != 'dependabot[bot]'`;
 // names no CI entry, so the script name is pinned here.
 const GATE_CHAIN = 'npm run verify:ci';
 
+// The installed package's manifest holds the locked version, so this hash moves on a Playwright bump only.
+const PLAYWRIGHT_CACHE_KEY =
+    "playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}";
+
 const ci = readFileSync(path.join(ROOT, CI_PATH), 'utf8');
 
 const codeLines = (text) => text.split('\n').filter((line) => !line.trim().startsWith('#'));
@@ -67,7 +71,12 @@ const shapeOf = (text) => ({
         (line) => line.includes('gitleaks" git --redact') && /--exit-code 1(\s|$)/.test(line)
     ),
     // A Dependabot pull request must run the gate chain, the one thing `verify` exists for.
-    verifyGate: jobLines(text, 'verify').some((line) => line.trim() === `run: ${GATE_CHAIN}`)
+    verifyGate: jobLines(text, 'verify').some((line) => line.trim() === `run: ${GATE_CHAIN}`),
+    // Every Dependabot pull request changes the lock file, so a browser cache keyed on its hash never
+    // hits; the key is the installed Playwright manifest, which a Playwright bump alone moves.
+    playwrightCacheKey: jobLines(text, 'verify')
+        .find((line) => /^\s+key: playwright-/.test(line))
+        ?.replace(/^\s+key:\s*/, '')
 });
 
 const flip = (text, from, to) => {
@@ -102,6 +111,10 @@ describe('ci.yml shape', () => {
 
     it('runs the CI gate chain in verify', () => {
         expect(shapeOf(ci).verifyGate).toBe(true);
+    });
+
+    it('keys the Playwright browser cache on the installed Playwright manifest, not the lock file', () => {
+        expect(shapeOf(ci).playwrightCacheKey).toBe(PLAYWRIGHT_CACHE_KEY);
     });
 
     it('runs exactly one of build and verify: the same expression with opposite operators', () => {
@@ -172,5 +185,14 @@ describe('the shape check reads a copy with one fact flipped', () => {
     it('sees a gitleaks run that exits 0 on a leak', () => {
         const copy = flip(ci, '--exit-code 1', '--exit-code 0');
         expect(shapeOf(copy).buildGitleaks).toBe(false);
+    });
+
+    it('sees a Playwright cache keyed on the lock file again', () => {
+        const copy = flip(
+            ci,
+            "hashFiles('node_modules/@playwright/test/package.json')",
+            "hashFiles('package-lock.json')"
+        );
+        expect(shapeOf(copy).playwrightCacheKey).not.toBe(PLAYWRIGHT_CACHE_KEY);
     });
 });

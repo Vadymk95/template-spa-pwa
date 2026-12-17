@@ -7,6 +7,7 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 
 | Entry                                                                                    | Date    | Status   |
 | ---------------------------------------------------------------------------------------- | ------- | -------- |
+| Unit tests pick jsdom or node by folder | 2026-12 | in force |
 | The push is the whole gate; CI is one build job | 2026-12 | in force |
 | The harness and its tests live in gatelaw, and a sync copies them | 2026-11 | in force |
 | The report lists the last pushes and a guard keeps the moments map whole | 2026-11 | in force |
@@ -72,6 +73,26 @@ A superseded or dead decision is deleted, not archived. Dependency holds live in
 | No FSD architecture in this template                                                     | 2026-03 | in force |
 | Zustand for client state, TanStack Query for server state                                | 2026-03 | in force |
 
+## [2026-12] Unit tests pick jsdom or node by folder
+
+**Context**: `environment: 'jsdom'` applied to every test file, so the build-tooling tests under `scripts/` (about half
+the suite) paid the jsdom setup and the DOM setup file (jest-dom, Testing Library, the MSW server) for nothing.
+
+**Decision**: `vitest.config.ts` has two inline projects: `dom` (jsdom, the setup file) runs `src/**` tests, `node` runs
+`scripts/**`, `vite-plugins/**` and `e2e/support/**`. A new tooling test lands in node with no pragma; one that needs a
+DOM starts with `// @vitest-environment jsdom` (two files in `e2e/support/`). No root `include`: a project that extends
+the root merges arrays with it, so a root list ran every file in both.
+
+**Measured** (full suite, `--maxWorkers=2`, load 11 to 12, two runs each): environment 27.5 s and 29.9 s before, 18.3 s
+and 15.8 s after; setup 10.9 s and 12.2 s before, 6.5 s and 5.3 s after.
+
+**Consequences**: the setup file is a `forceRerunTriggers` entry of its own (a project's setup file is not a root one),
+and `scripts/mutation-scope.test.mjs` reads the `include` lists from the projects. Coverage stays a root option over
+`src/**`.
+
+**Status**: in force. **Evidence**: `vitest.config.ts`, `scripts/vitest-config.test.mjs`,
+`scripts/vitest-force-rerun.test.mjs`.
+
 ## [2026-12] The push is the whole gate; CI is one build job
 
 **Context**: one person with agents on a metered plan. A pull request ran five jobs, 8 to 13 billed minutes (11 on
@@ -95,6 +116,9 @@ is monthly with at most two npm pull requests, and there is no release automatio
 - A private repository on GitHub Free takes no ruleset: a Dependabot pull request is merged by hand there.
 - A defect the old CI would have caught that reaches the default branch twice in a month returns the browser suite to
   remote CI.
+- The Dependabot job's browser cache is keyed on the installed `@playwright/test` manifest, not on the lock file, which
+  every such pull request changes. A cache made by a pull request run is read only by re-runs of that pull request, and
+  no run on the default branch writes it now, so the first run of a pull request still downloads the browsers.
 
 **Status**: in force. **Evidence**: `.github/workflows/ci.yml`, `scripts/ci-workflow.test.mjs`.
 
@@ -385,23 +409,26 @@ fork checklist (`README.md`); support costs every script a rewrite and a test of
 
 ## [2026-10] The type check is incremental per project
 
-**Decision**: the type check covers four projects: the app, the Node scripts, the unit tests and the browser specs
-(`tsconfig.e2e.json`: those specs, their support code and both Playwright configs, which no project checked before). Each
-sets `incremental` and its own `tsBuildInfoFile` in `.tsbuild/` (git-ignored; not under `node_modules`, which a clean
-install empties, where the app and Node projects kept theirs before and the unit-test project shared the app's through
-`extends`). The app and Node projects also set `noUncheckedIndexedAccess` and `noImplicitOverride`; the unit-test and
-browser projects inherit them. The test pins one state file per project, none under `node_modules`, every
-`tsconfig.*.json` of the root referenced, and every `e2e/` file inside some project.
+**Decision**: the type check covers three projects: the app (its `include` holds `src/`, the unit tests with it), the
+Node scripts (`vite.config.ts`, `vitest.config.ts`, the Vite plugins) and the browser specs (`tsconfig.e2e.json`: those
+specs, their support code and both Playwright configs, which no project checked before). Each sets `incremental` and its
+own `tsBuildInfoFile` in `.tsbuild/` (git-ignored; not under `node_modules`, which a clean install empties). The app and
+Node projects also set `noUncheckedIndexedAccess` and `noImplicitOverride`; the browser project inherits them. A fourth
+project for the unit tests extended the app one and listed all of `src/` again, so `tsc -b` checked every source file
+twice; it is gone (`typecheck:force` 4.0-4.7 s to 3.3-3.7 s here). Tests import `describe` and `it` from `vitest`, so
+they need no global types, and a vitest global in a production file is still `TS2593`. The test pins one state file per
+project, none under `node_modules`, every `tsconfig.*.json` of the root referenced, every `e2e/` file, unit test and the
+vitest config inside some project, and no file in two.
 
 **Measured** (TypeScript 6.0.3, one machine, a scratch copy of the branch, the ratios matter): a plain `tsc -b` took 2.6 to
 3.5 s on every run, unchanged tree included (four runs). Now 3.0 s cold, 0.07 s unchanged, 0.7 s after touching one e2e
-file, 0.9 to 2.0 s after touching one file under `src/` (app and vitest both read it).
+file, 0.9 to 2.0 s after touching one file under `src/` (measured when the unit tests had a project of their own).
 
 **Consequences**: a plain `tsc -b` does not see a dependency changed in `node_modules`: in a sibling template a changed
 type file in a dependency left it at exit 0 while `tsc -b --force` exited 2 with the real error (not re-run here). The
 push tiers run the forced check (`typecheck:force`, 3.0 to 3.4 s here); the iterate chain, the pre-commit hook and `build`
 keep the plain one, so after `npm ci` or a lockfile change an iterate run wants `npx tsc -b --force` once. The locale
-JSON joined the `include` of the app and unit-test projects: removing the used key `appName` from
+JSON joined the `include` of the app project: removing the used key `appName` from
 `public/locales/en/common.json` now fails a plain `tsc -b` (TS2345 in the footer, measured here); a sibling template saw
 exit 0 from the plain run before the listing and TS2345 only from `--force`. Other inputs outside an include are seen
 only at the push. The first run after a clone, or after removing `.tsbuild/`, costs the cold time.
@@ -1077,6 +1104,9 @@ Do not re-litigate without the stated lift. Each lifts on an event, not a date.
   study. **why-did-you-render**: a consumer's choice, not a default.
 - **Zstd compression plugin**: skipped; `vite-plugin-compression` already does brotli. Lift: caniuse Zstd above 80/100.
 - **`vite-plugin-bundlesize`**: skipped, `size-limit` covers it.
+- **`@lhci/cli` in a nested tool package**: rejected on a measurement. Without it `npm ci --ignore-scripts` installs 974
+  packages instead of 1135, and took 1 to 2 s less (6.1 to 12.1 s against 7.4 to 13.4 s, warm cache, one cold run
+  7.4 s against 8.3 s, same load class). Lift: a measured gain of 15 s or more on the install the CI jobs run.
 
 **Status**: in force. **Evidence**: /consilium of 2026-05-23; 60b0ccd.
 
@@ -1134,7 +1164,7 @@ not an array of `tsconfig.*.json`, as an absolute path built from the config fol
 any other folder every `@/` import is reported unresolved (`scripts/eslint-resolver.test.mjs`).
 
 **Consequences**: the resolver warns on multiple `project` entries; with one file it sets `references: 'auto'` and
-follows `tsconfig.app`, `tsconfig.node`, `tsconfig.vitest` and `tsconfig.e2e` like `tsc -b`.
+follows `tsconfig.app`, `tsconfig.node` and `tsconfig.e2e` like `tsc -b`.
 
 **Status**: in force. **Evidence**: `eslint.config.js`, `scripts/eslint-resolver.test.mjs`.
 

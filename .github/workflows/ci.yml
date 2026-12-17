@@ -123,14 +123,15 @@ jobs:
             - name: Install dependencies
               run: npm ci --ignore-scripts
 
-            # Keyed on the lock file, so a @playwright/test bump invalidates the
-            # cache and scripts/ensure-playwright.mjs (inside the gate) reinstalls
-            # the builds that version actually needs.
+            # Keyed on the installed @playwright/test package.json, which holds the locked version and
+            # changes only on a Playwright bump. A lock-file key never matched: every Dependabot pull
+            # request changes the lock file. The install step above has already put the file in place,
+            # and scripts/ensure-playwright.mjs (inside the gate) reinstalls the builds a bump needs.
             - name: Cache Playwright browsers
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+                  key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
 
             # ONE step on purpose: the script is the gate, and it is a strict superset of every
             # check this job could list separately — the PWA and bundle-size checks included.

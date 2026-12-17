@@ -62,7 +62,10 @@ const shapeOf = (text) => ({
     buildIf: jobCondition(text, 'build'),
     // gitleaks scans the history the checkout holds: a shallow one scans a single commit.
     buildFullHistory: jobLines(text, 'build').some((line) => /^\s+fetch-depth: 0$/.test(line)),
-    buildGitleaks: jobLines(text, 'build').some((line) => line.includes('gitleaks" git --redact')),
+    // `--exit-code 1` on that line is what turns a found leak into a red job; 0 can never fail.
+    buildGitleaks: jobLines(text, 'build').some(
+        (line) => line.includes('gitleaks" git --redact') && /--exit-code 1(\s|$)/.test(line)
+    ),
     // A Dependabot pull request must run the gate chain, the one thing `verify` exists for.
     verifyGate: jobLines(text, 'verify').some((line) => line.trim() === `run: ${GATE_CHAIN}`)
 });
@@ -163,6 +166,11 @@ describe('the shape check reads a copy with one fact flipped', () => {
 
     it('sees build without the gitleaks run', () => {
         const copy = flip(ci, 'gitleaks" git --redact', 'gitleaks" version --redact');
+        expect(shapeOf(copy).buildGitleaks).toBe(false);
+    });
+
+    it('sees a gitleaks run that exits 0 on a leak', () => {
+        const copy = flip(ci, '--exit-code 1', '--exit-code 0');
         expect(shapeOf(copy).buildGitleaks).toBe(false);
     });
 });

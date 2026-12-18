@@ -211,7 +211,7 @@
     "moments": {
         "iterate": {
             "description": "The desk. Run per change.",
-            "expected": ["verify:iter", "e2e:one", "test:one", "docs:check"],
+            "expected": ["verify:iter", "e2e:one", "test:one", "red-first", "docs:check"],
             "forbidden": [
                 "verify",
                 "verify:ci",

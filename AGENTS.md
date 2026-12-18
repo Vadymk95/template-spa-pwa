@@ -19,8 +19,7 @@ React 19 · TypeScript 6 strict · Vite 8 (Rolldown) · Tailwind **v4** · shadc
 - **Components** — logic in a `useComponentName.ts` hook beside the component; explicit in/out types (`FunctionComponent<Props>` or an explicit return type); property-style interface callbacks. Enforced by `explicit-function-return-type` and `method-signature-style`.
 - **Pages and stores** — pages lazy by default (`PageName.tsx` + `index.ts` with `lazy()`, wrapped in `WithSuspense` in the router); Zustand stores use `createSelectors`, live in `src/store/<domain>/`, tests alongside.
 - **i18n** — no hardcoded strings: every user-visible string goes through `t()`. English-only surfaces (i18n-init fallbacks, dev tooling) carry documented eslint overrides.
-- **Imports** — `@/` alias only, no `../../`; order by `eslint-plugin-import-x`; `components/hocs/hooks/lib/store` must not import `pages` (`import-x/no-restricted-paths`).
-- **No magic numbers** — named constants in `src/lib/constants.ts` (`@typescript-eslint/no-magic-numbers`, error).
+- **Imports** — `@/` alias only, no `../../`; order by `eslint-plugin-import-x`; `components/hocs/hooks/lib/store` must not import `pages` (`import-x/no-restricted-paths`); **no magic numbers** — named constants in `src/lib/constants.ts` (`@typescript-eslint/no-magic-numbers`, error).
 - **Testing (TDD)** — vertical slices: one test → its implementation → repeat; test behaviour through public interfaces. `scripts/check-test-siblings.mjs` (pre-commit, and over the whole branch in `verify`) blocks a `src` logic file (`.ts`: hooks, stores, libs, schemas, API) with no tracked or staged co-located `*.test.*`; a `.tsx` page or component needs none, though its behaviour still earns a test.
 - **PWA** — manifest and Workbox config in `vite.config.ts`; update toast in `src/components/common/PwaUpdateToast/`; install hook `src/hooks/pwa/usePwaInstall.ts`. Do not flip `registerType` post-deploy, drop the `apple-mobile-web-app-capable` meta tag or enable `devOptions.enabled`. Threat model: `.cursor/brain/PWA.md`.
 - **Security headers** come from ONE definition, `vite-plugins/security-headers.ts` (it feeds `dist/_headers` and `vite preview`). The CSP has no `unsafe-*`: a new inline script, third-party origin or `data:` source changes the policy in that file, never in a host config. A CSP violation fails a preview-mode e2e spec. Host recipes: `SECURITY_REQUIREMENTS.md`.
@@ -56,8 +55,7 @@ npm run test:mutation # StrykerJS strength gate, weekly `mutation.yml`, NOT in v
 # What the law leaves to this table (one line each, no role tag):
 # worker cap: vitest `--maxWorkers=2`; Playwright `--workers=2`
 # re-run after a red push: name the failed spec files; Playwright's `--last-failed` also re-runs the tests a capped run never reached, so use it only on a red that finished under the cap; vitest has no such record
-# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`
-# the gate trace log: `.gate-trace.log` (gitignored)
+# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`; the gate trace log: `.gate-trace.log` (gitignored)
 ```
 
 <!-- shared-harness:begin -->
@@ -184,11 +182,9 @@ that review is the approval.
 
 Range, reason, lift condition and evidence per package live in `scripts/version-holds.json`; `verify` goes red on a bump past a hold, and on a `.github/dependabot.yml` `ignore` that disagrees with it.
 
-- `typescript` `~6.0.x` — `typescript-eslint`'s peer stops below 6.1, so a bump breaks `npm ci` (ERESOLVE).
+- `typescript` `~6.0.x` — `typescript-eslint`'s peer stops below 6.1, so a bump breaks `npm ci` (ERESOLVE); `@types/node` `24.x` — the types match `engines.node >= 24`.
 - `eslint` and `@eslint/js` `10.x` — two plugins cap their `eslint` peer below 10, so `overrides` map it to `$eslint`: keep them, no `--legacy-peer-deps`. `settings.react.version` stays a literal, never `'detect'`.
-- `@types/node` `24.x` — the types match `engines.node >= 24`.
-- `vitest` and `@vitest/coverage-v8` `4.1.x` — the Stryker vitest runner does not clear the mutation floor under vitest 5.
-- `msw` `2.x` — `@vitest/mocker` imports `msw/core/http`, which msw 3 does not export.
+- `vitest` and `@vitest/coverage-v8` `4.1.x` — the Stryker vitest runner does not clear the mutation floor under vitest 5; `msw` `2.x` — `@vitest/mocker` imports `msw/core/http`, which msw 3 does not export.
 - Not holds, no guard: `oxlint` tilde-tracks `eslint-plugin-oxlint` (lockstep releases); `proxy-agent` is a root devDependency only to satisfy an optional peer of the `@puppeteer/browsers` floor.
 - `no-unsafe-enum-assignment` is off for `src/store/utils/createSelectors.ts` only (typescript-eslint #12966); delete that block in `eslint.config.js` when the issue closes and `npm run lint` passes without it.
 - `overrides` in `package.json` are security floors WITH a major cap (`>=fixed <next-major`): never write an uncapped floor, it ages into the advisory's vulnerable range.
@@ -196,9 +192,8 @@ Range, reason, lift condition and evidence per package live in `scripts/version-
 ## Out of scope (ask before touching)
 
 - Weakening the verify gate, a lint severity or a coverage threshold to get green; a Node engine bump (`engines.node`).
-- PWA update flow (`registerType`, update toast semantics): read `.cursor/brain/PWA.md` first.
-- Removing template scaffolding listed in `.cursor/brain/TEMPLATE_SEEDS.md`.
+- PWA update flow (`registerType`, update toast semantics): read `.cursor/brain/PWA.md` first; removing template scaffolding listed in `.cursor/brain/TEMPLATE_SEEDS.md`.
 
 ## Pull requests and commits
 
-Changes reach master through a pull request: branch, run the gate, push the branch, open a PR, merge when CI is green. Here `master` carries a ruleset requiring the checks in `.github/ruleset.json`; a fork gets the files but not the settings, so nothing stops a direct push until you set them up (`README.md` § "What your fork does not inherit"). Commit format: `type(scope): description`, max 96 chars; types `feat` `fix` `chore` `docs` `style` `refactor` `perf` `test` `revert`. Add a rule to this file when an agent makes the same mistake twice, and prune stale lines.
+Changes reach master through a pull request: branch, run the gate, push the branch, open a PR, merge when CI is green. Here `master` carries a ruleset requiring the checks in `.github/ruleset.json`; a fork gets the files but not the settings, so nothing stops a direct push until you set them up (`README.md` § "What your fork does not inherit"). Commit format: `type(scope): description`, max 96 chars; types `feat` `fix` `chore` `docs` `style` `refactor` `perf` `test` `revert`. Add a rule to this file when an agent makes the same mistake twice, and prune stale lines; keep it at most 200 lines (`docs:check` fails above that).

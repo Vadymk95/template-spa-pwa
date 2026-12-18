@@ -4,11 +4,11 @@
 one place, everything else points. This file holds the mechanics, the phase table, and the tracer. The stages
 each gate script runs: `scripts/gate-tiers.json` (`checks.<name>.chain`), not repeated here.
 
-## Phases — what a push proves, and the trigger that adds more
+## Phases — what a push proves, and when it adds more
 
-`scripts/gate-tiers.json` `"phase"` decides; `scripts/verify-push.mjs` dispatches; the skip is printed
+`scripts/gate-tiers.json` `"phase"` decides, unless the repo carries `.template-origin.json` (a fork, which runs the whole gate from its first push); `scripts/verify-push.mjs` dispatches; the skip is printed
 on every phase-0 push. `GATE_PHASE=full` overrides per run (how gate machinery itself is pushed): it runs every stage, but Prettier still reads `.prettiercache`, so it is not
-a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). From phase 1 the push runs the whole gate (`verify:full`, every engine); remote CI runs only `build` on a pull request, and the full `verify:ci` chain only for a Dependabot pull request, so at phase 0 `build` is the only production build check.
+a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). From phase 1, and in any fork, the push runs the whole gate (`verify:full`, every engine); remote CI runs only `build` on a pull request, and the full `verify:ci` chain only for a Dependabot pull request, so in the template repository `build` is the only production build check.
 
 The harness's own tests live in gatelaw, not here: `.gatelaw.json` lists the scripts `gatelaw sync` copied in and the tests it removed.
 The three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`) are synced copies, so they still run here.
@@ -16,18 +16,18 @@ The three that scan every file under `scripts/` (`output-limits`, `self-test-cap
 The tests that read this repository stay here and run in `npm test`, `npm run verify` and CI like any other: the `*.repo.test.mjs` halves of the
 tests that split, and the guards over this repository's configs.
 
-| Check | Runs at phase 0 (scaffold) | Added when (the trigger) |
+| Check | Runs at phase 0 (this template repository) | Added when |
 | --- | --- | --- |
 | the phase-0 push gate (`verify:scaffold:push`) | yes — every push, seconds | day one |
-| production build in the gate | no | the FIRST DEPLOY: flip `"phase": 1` in its own commit |
-| the checks that read the built artefact | no | same flip — they all measure a built artefact |
-| prod-mode e2e (`vite preview`) | no | same flip — a prod boundary now exists |
-| dev-server smoke (content variance) | no | same flip — the push runs it inside `verify:full` |
+| production build in the gate | no | a fork's first push (`.template-origin.json`), or phase 1 |
+| the checks that read the built artefact | no | same — they all measure a built artefact |
+| prod-mode e2e (`vite preview`) | no | same — a fork carries routes and browser specs from its first commit |
+| dev-server smoke (content variance) | no | same — the push runs it inside `verify:full` |
 | mutation score | weekly CI / outside the gate | unchanged by phases |
 | Lighthouse | weekly `lighthouse.yml`; not required | unchanged by phases |
 
 Measured here (`.gate-trace.log`, 2026-08-30 to 2026-09-11): a phase-0 push 15-20 s; the full chain
-(`GATE_PHASE=full`, or phase 1) 32-47 s over six passing runs, p90 47 s — plus ~20 % headroom that is the
+(`GATE_PHASE=full`, phase 1 or a fork) 32-47 s over six passing runs, p90 47 s — plus ~20 % headroom that is the
 60 s `push` budget in `gate-tiers.json` (the one 131 s row is a failed run, not a measurement);
 `verify:measure` 5.6-6.0 s; the mutation run 2m54s (`mutation.yml`).
 
@@ -149,7 +149,7 @@ lets the next run stop it, but only when the recorded start time and command pro
 Quality is enforced by **code, not advisory rules** — so a cheap model (Cursor Auto/Composer) can't skip it. Layers, earliest → latest:
 
 1. **Pre-commit** (`.husky/pre-commit`) — `lint-staged` (the tools it runs: `package.json`) on the **staged** set; then `scripts/check-test-siblings.mjs` (TDD-gate) **blocks** committing a `src` logic file with no co-located `*.test.*` that is tracked or staged (it reads the git index, not the disk, so an untracked or unstaged test does not count; the first commit of a repository, with no HEAD yet, is not judged); the push repeats the check over everything the branch changed (`--range`), so a `--no-verify` commit is caught there; then the docs check when docs are staged. The repo-wide checks are the push's: `DECISIONS.md` [2026-12] § "The push is the whole gate; CI is one build job". Remedy on refusal: `npm run fix && git add -u`.
-2. **Pre-push** — **`npm run verify:push`**, phase-aware (see the phase table above): the phase-0 push gate before the first deploy, `verify:full` (the whole gate, every engine) from phase 1; every push runs the whole chain (the harness's own tests live in gatelaw, see § Phases).
+2. **Pre-push** — **`npm run verify:push`**, phase-aware (see the phase table above): the phase-0 push gate in the template repository, `verify:full` (the whole gate, every engine) from phase 1 and in every fork; every push runs the whole chain (the harness's own tests live in gatelaw, see § Phases).
 3. **CI** (`.github/workflows/ci.yml`) — on a pull request into the default branch, one job (clean install, production build, bundle budget, gitleaks over the history). For a Dependabot pull request a second job runs a single `npm run verify:ci` step instead, plus the browser cache and artifact uploads. Nothing runs on a push to the default branch. The required checks are in `.github/ruleset.json`. **`.github/workflows/security.yml`** runs gitleaks over full history and CodeQL `security-extended` weekly, and zizmor (workflow files, fails on medium and above; config in `.github/zizmor.yml`, local command `uvx zizmor@1.30.1 .github/workflows`) weekly and on a pull request that changes `.github/**`; the CodeQL exclusions live in `.github/codeql/codeql-config.yml` with the reason written down.
 
 Rules added 2026-10-08: `@eslint-community/eslint-comments/require-description` + `no-unlimited-disable` (a suppression carries `-- reason` and names its rule); `no-restricted-imports` on `e2e/*.spec.ts` (import `test` from `./support/fixtures`, whose automatic fixture fails a test on a CSP violation (a console message or a `securitypolicyviolation` event)).

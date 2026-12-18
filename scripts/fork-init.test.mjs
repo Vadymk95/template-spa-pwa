@@ -15,6 +15,9 @@ import { dirname, join, resolve, sep } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ORIGIN_FILE } from './fork-init.mjs';
+import { FORK_MARKER } from './gate-trace.mjs';
+
 // Resolved from the repo root, not from `import.meta.url`: vitest serves this module over its own
 // transform URL, so the file-URL form would not locate the script on disk.
 const ROOT = process.cwd();
@@ -583,6 +586,14 @@ describe('fork-init, the script itself', () => {
         for (const command of spawned) {
             expect(['process.execPath', "'git'"]).toContain(command);
         }
+    });
+});
+
+describe('fork-init, the marker the push gate reads', () => {
+    // The push gate treats a repo with this file as a fork and runs every stage. This file goes with
+    // fork-init in a fork, so only here can a rename on either side fail instead of disarming the gate.
+    it('fork-init writes the marker the push gate reads', () => {
+        expect(ORIGIN_FILE).toBe(FORK_MARKER);
     });
 });
 

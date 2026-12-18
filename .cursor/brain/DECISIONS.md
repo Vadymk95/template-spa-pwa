@@ -108,7 +108,7 @@ is monthly with at most two npm pull requests, and there is no release automatio
 
 **Consequences**:
 
-- At phase 0 the pull request job is the only production build check before the first deploy.
+- At phase 0 (the template repository itself) the pull request job is the only production build check; a fork's push runs it.
 - The commit hook no longer runs the repo-wide checks: the push runs them, so a drift that `lint-staged` leaves in a
   partly staged file surfaces there, one step later.
 - The sibling rule asks for a test beside logic in `.ts` files; a `.tsx` page or component is exempt, and the tests that

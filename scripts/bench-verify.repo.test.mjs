@@ -44,7 +44,7 @@ describe('parseVerifySteps', () => {
         expect(labels).toContain('check-version-holds');
     });
 
-    it('keeps the version-holds check in verify:scaffold, the push gate before the first deploy', () => {
+    it('keeps the version-holds check in verify:scaffold, the push gate of the template repository', () => {
         const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
         const labels = parseVerifySteps(resolveScript(manifest.scripts, 'verify:scaffold')).map(
             (step) => step.label
@@ -55,7 +55,7 @@ describe('parseVerifySteps', () => {
 
     // Each of these once ran only at commit time or after merge, so a bypassed hook or a plain
     // branch push reached the default branch with the defect. The push gate (verify:scaffold before
-    // the first deploy, verify after it) and CI (verify:ci runs verify) now run them as well.
+    // the template repository, verify in a fork) and CI (verify:ci runs verify) now run them as well.
     it.each([
         ['check-test-siblings', 'every changed source file has a tracked test sibling'],
         ['docs-check', 'doc drift, test markers (.skip, .only) and expired quarantines']

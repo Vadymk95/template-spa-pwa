@@ -329,7 +329,7 @@ partly staged file fails the push. On failure the hook prints the remedy: `npm r
 
 **Pre-push:**
 
-- `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 skips the stages that need a build until the first deploy; phase 1 runs the whole gate (`verify:full`) on every browser engine.
+- `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 (this template repository) skips the stages that need a build; phase 1, and any fork (`.template-origin.json`), runs the whole gate (`verify:full`) on every browser engine.
 - The harness's own tests live in gatelaw and run there; this repository keeps the tests that read it (the files named `*.repo.test.mjs` and the guards over its configs) and byte-identical copies of the three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`), so they still guard what is added here. No push leaves a test out.
 
 The hooks exist only after `npm run prepare` (lifecycle scripts are disabled via `.npmrc`). `check-hooks` is the first

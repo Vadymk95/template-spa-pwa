@@ -381,10 +381,7 @@ locally with `uvx zizmor@1.30.1 .github/workflows`: the version is the one the j
 
 **Dependabot** (monthly, at most two npm pull requests): proposes dependency updates.
 
-**`dependabot-auto-merge.yml`** — on a pull request opened by Dependabot whose highest update is a patch or a
-minor, asks GitHub to enable auto-merge (squash); GitHub merges it once every required check is green. A major
-stays for a human. The job never merges, approves or bypasses anything; it ends green with a note, and
-requests nothing, when the repository does not allow auto-merge or the default branch has no required status check.
+A person merges each Dependabot pull request, after its checks are green. No workflow merges one.
 
 ### Dev Playground (template seed)
 
@@ -664,7 +661,6 @@ Not inherited, and each one is a switch in your own repository's settings:
 
 - **Rulesets and branch protection**, including every required status check. Until you add one, your default branch accepts any push, and the pull-request discipline this repository documents is a habit rather than a rule. Rulesets need a public repository or a paid plan: in a private fork on GitHub Free the required check is a convention you keep yourself, and a Dependabot pull request is merged by hand; a private fork without a GitHub Code Security license removes the `codeql` job ([why](#where-the-security-workflow-works)).
 - **Actions permissions.** A fork starts with workflows disabled; GitHub asks you to enable them once, in the Actions tab. Until you do, the CI described here never runs, and a green screen means nobody looked.
-- **Auto-merge for Dependabot.** `dependabot-auto-merge.yml` needs the repository setting "Allow auto-merge" (Settings → General → Pull Requests) and a required status check on the default branch. Without either the job ends green and requests nothing. Auto-merge is only as strict as the required checks.
 - **Secret scanning and push protection**, **CodeQL**, and **Dependabot alerts.** The Dependabot CONFIG file travels; the alerts it feeds are a setting.
 - **The `gate-change` label and code owners.** The `gate-integrity` check fails a pull request that touches a gate file listed in `scripts/gate-files.json`, a gate key of `package.json`, or adds a suppression, unless the PR carries the label `gate-change`; create the label in your fork if it is missing. A gate config that imports a helper (a setup or fixtures file) needs that helper listed too: `scripts/gate-config-coverage.test.mjs` fails until the manifest names it. The label is a request for a human read, not a bypass: CI runs the pull request's own copy of the check, so only the required check plus a reviewer holds the line. A team fork adds a `CODEOWNERS` file for the manifest's paths and turns on required code-owner review. The job reads the pull request's labels from the API when it runs (the `gate-integrity.yml` workflow does not use the event payload), so a re-run of any run, an old one included, sees the labels as they are now, and twin runs queue instead of cancelling each other. This matters because a pull request opened with the label fires two events at once, and the run cancelled in favour of its twin could stay the one GitHub counted, leaving the merge blocked.
 
@@ -677,7 +673,7 @@ gh api --method POST repos/OWNER/REPO/rulesets --input .github/ruleset.json
 gh api repos/OWNER/REPO/rules/branches/master   # or main - whatever your default branch is
 ```
 
-The order matters, and this one costs least: enable Actions, open one pull request and let every check report its name at least once, then post the ruleset. A required check that has never reported is Pending forever, so posting it first blocks every pull request with no error message anywhere - which is why the pull request comes first. The file targets `~DEFAULT_BRANCH` rather than a branch name, so it survives a rename; the check names inside it are the ones these workflows actually produce, so if you rename a CI job, update this file in the same commit. `.github/ruleset.json` requires no approving review on purpose, because a pull request's author cannot approve it, so a sole owner would block every own merge and every Dependabot auto-merge; a team fork sets `required_approving_review_count` to 1 (and `require_code_owner_review`, as its code-owner paragraph already says) in its own copy before posting.
+The order matters, and this one costs least: enable Actions, open one pull request and let every check report its name at least once, then post the ruleset. A required check that has never reported is Pending forever, so posting it first blocks every pull request with no error message anywhere - which is why the pull request comes first. The file targets `~DEFAULT_BRANCH` rather than a branch name, so it survives a rename; the check names inside it are the ones these workflows actually produce, so if you rename a CI job, update this file in the same commit. `.github/ruleset.json` requires no approving review on purpose, because a pull request's author cannot approve it, so a sole owner would block every own merge and every Dependabot merge; a team fork sets `required_approving_review_count` to 1 (and `require_code_owner_review`, as its code-owner paragraph already says) in its own copy before posting.
 
 Two things that are NOT settings and are easy to miss. `.npmrc` disables lifecycle scripts on purpose, so `npm install` alone leaves you with no git hooks - `npm run prepare` once after cloning is what installs them. And the workflows trigger on `main` and `master` both, so renaming your default branch to either does not silently stop CI; any other name has to be added to the `branches:` filters, or nothing runs and every required check stays Pending.
 

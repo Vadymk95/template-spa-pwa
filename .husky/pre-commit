@@ -19,8 +19,8 @@ node scripts/check-test-siblings.mjs || exit 1
 
 # Docs class: the mechanical drift check (paths, scripts, sentinels, versions, command table,
 # dead docs) runs only when the staged set touches docs, rules, commands, brain files, hooks or the
-# tier data — seconds, deterministic. The condition lives in scripts/docs-trigger.mjs, which the
-# iterate chain reads too. The tier law it protects: AGENTS.md § the gate.
+# tier data — seconds, deterministic. The condition lives in scripts/docs-trigger.mjs, which this hook
+# alone calls. The tier law it protects: AGENTS.md § the gate.
 node scripts/docs-trigger.mjs --staged || {
     echo ""
     echo "✖ The docs-drift check failed on the staged docs. Fix what it names, then stage."

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" class="i18n-loading">
     <!-- lang attribute will be updated dynamically by i18next -->
-    <!-- i18n-loading: hides content until translations are ready (removed in src/lib/i18n/index.ts) -->
+    <!-- i18n-loading: hides content until translations are ready (removed in src/shared/i18n/index.ts) -->
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -12,7 +12,6 @@
             name="description"
             content="Production-ready React 19 + Vite 8 + TypeScript SPA + PWA template."
         />
-        <!-- <meta name="robots" content="index, follow" /> -->
 
         <link rel="icon" type="image/png" sizes="192x192" href="/icons/192x192.png" />
         <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
@@ -22,8 +21,8 @@
         <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
 
-        <!-- iOS PWA: BOTH tags required. apple-* is "deprecated" per MDN but iOS
-             splash silently breaks without it (next.js#74524). See SKELETONS.md. -->
+        <!-- iOS PWA: BOTH capable tags are required. apple-* is "deprecated" per MDN, but the iOS
+             splash silently breaks without it (next.js#74524). e2e/sw-lifecycle.spec.ts checks them. -->
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

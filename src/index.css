@@ -12,9 +12,8 @@
  *
  * A new top-level folder that holds class names needs its own `@source` line, or its utilities
  * silently do not ship. So does `index.html` the day it carries a utility class: today it carries
- * none, only plain class names (`i18n-loading` and `i18n-boot` are styled below).
- * `src/pages/DevPlayground` is dev-only but stays scanned, because the dev server needs its
- * utilities. `scripts/tailwind-sources.test.mjs` pins these lines.
+ * none, only plain class names (`i18n-boot` is styled below).
+ * `scripts/tailwind-sources.test.mjs` pins these lines.
  */
 @source '.';
 @source not './**/*.{test,spec}.*';
@@ -91,7 +90,7 @@
     --primary: 221.2 83.2% 53.3%;
     --primary-foreground: 210 40% 98%;
     /* The primary button's hover fill. A token, not `bg-primary/90`: a translucent primary drifts toward
-       the page colour and the label drops under 4.5:1. `scripts/button-contrast.test.mjs` measures it. */
+       the page colour and the label drops under 4.5:1. */
     --primary-hover: 221.2 83.2% 48%;
 
     --secondary: 210 40% 96.1%;
@@ -103,7 +102,7 @@
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
 
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 72.2% 50.6%;
     --destructive-foreground: 210 40% 98%;
 
     --border: 214.3 31.8% 91.4%;
@@ -143,8 +142,8 @@
     --accent: 217.2 32.6% 17.5%;
     --accent-foreground: 210 40% 98%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 90.6% 70.8%;
+    --destructive-foreground: 222.2 47.4% 11.2%;
 
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
@@ -153,7 +152,7 @@
 
 /*
  * FOUC prevention: hide content until i18next finishes loading translations.
- * Class is set in index.html and removed by src/lib/i18n/index.ts after init.
+ * Class is set in index.html and removed by src/shared/i18n/index.ts after init.
  * Prevents flash of untranslated keys on first paint.
  *
  * Descendants may set visibility: visible — used for #i18n-boot (spinner) only.
@@ -201,17 +200,19 @@ html:not(.i18n-loading) .i18n-boot {
 }
 
 @layer base {
+    /* Tailwind v4 borders default to `currentColor`: every border takes the token unless a class says otherwise. */
+    *,
+    ::before,
+    ::after {
+        @apply border-border;
+    }
+
     body {
         @apply bg-background text-foreground min-h-screen antialiased;
         /*
-         * A single unbroken token — a URL, an untranslated identifier, a long product name — has
-         * nothing to wrap on and pushes the page sideways. Measured before this line existed: the
-         * content-stress fixture overflowed its 292px column by 172px at 390 with a 40-character
-         * token, and only at 390, which is why a guard proven at one width proves nothing.
-         *
-         * `break-word` and not `anywhere`: `anywhere` also shrinks intrinsic min-content size, which
-         * would silently change how flex and grid items size themselves everywhere. Where a flex item
-         * needs that, it opts in locally with `min-w-0`.
+         * A single unbroken word has nothing to wrap on and pushes the page sideways.
+         * `break-word` and not `anywhere`: `anywhere` also shrinks the min-content size of flex
+         * and grid items.
          */
         overflow-wrap: break-word;
     }
@@ -233,11 +234,9 @@ html:not(.i18n-loading) .i18n-boot {
 }
 
 /*
- * Reduced-motion: neutralize tw-animate-css animations, accordion keyframes and transitions for users
- * who opt out (WCAG 2.3.3). Essential status feedback (the i18n-boot spinner) still renders — only its
- * motion is collapsed. This global reset was missing here while the sibling template had it, and this
- * repo is the one that ships an animated boot spinner: individual `motion-safe:` classes covered some
- * components and nothing covered the rest.
+ * Reduced-motion: neutralize tw-animate-css animations, accordion keyframes and
+ * transitions for users who opt out (WCAG 2.3.3). Essential status feedback (the
+ * i18n-boot spinner) still renders — only its motion is collapsed.
  */
 @media (prefers-reduced-motion: reduce) {
     *,

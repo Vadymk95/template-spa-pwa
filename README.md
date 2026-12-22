@@ -12,7 +12,7 @@ Press **Use this template**, then choose **Private**. Do not press Fork: a fork 
     npm install && npm run setup -- --name my-app --title "My App"
     ```
 
-    It renames the package and the product title wherever the template states them (page title, manifest name, short name and description, iOS home-screen title, locale file, headings), installs the git hooks (`.npmrc` turns install scripts off, so `npm install` alone installs none), then deletes itself. It refuses a dirty working tree. Review `git diff`, then commit.
+    It renames the package (version back to 0.1.0) and the product title wherever the template states them (page title, manifest name, short name and description, iOS home-screen title, locale file, headings), installs the git hooks (`.npmrc` turns install scripts off, so `npm install` alone installs none), then deletes itself. It refuses a dirty working tree. Review `git diff`, then commit.
 
 <!-- template:end -->
 
@@ -30,7 +30,7 @@ Needs Node 24.15+ (`nvm use` reads `.nvmrc`), npm 11.10+ and git. gitleaks is op
 
     It protects the default branch and requires `verify` and `secrets`. It asks for no approving review, because the author of a pull request cannot approve it and a sole owner would block every merge; a team sets `required_approving_review_count` to 1 in its own copy first. **A ruleset does not work on a private repository on GitHub Free.** There, nothing blocks a push to the default branch: the pre-push hook is the gate, so merge only on a green CI by hand. To get enforcement, make the repository public or move to a paid plan.
 
-4. Replace `src/pages/HomePage.tsx` whole with your first page. The smoke test needs only a `main` and an `h1` on `/`, `/login` and an unknown route, not any text, so it stays green. Make it yours as a PWA (below), then deploy (below).
+4. Replace `src/pages/HomePage.tsx` whole with your first page. The smoke test needs a `main`, an `h1` and a tab title with it (`usePageTitle`) on `/`, `/login` and an unknown route. Make it yours as a PWA (below), then deploy (below).
 
 ## PWA: before you ship
 
@@ -49,7 +49,7 @@ npm run test:e2e     # Playwright, Chromium, against the last build (npm run bui
 npm run verify       # the whole check
 ```
 
-The other scripts are in `package.json`. Hooks: lint-staged on commit, commitlint on the message, `verify` on push. CI runs `verify`, then `npm run audit`. The service worker is built only by `npm run build`; the browser tests run it against `vite preview`, and `npm run dev` registers none.
+The other scripts are in `package.json`. If the port of the browser tests is busy: `PORT=<n> npm run test:e2e`. Hooks: lint-staged on commit, commitlint on the message, `verify` on push. CI runs `verify`, then `npm run audit`. The service worker is built only by `npm run build`; the browser tests run it against `vite preview`, and `npm run dev` registers none.
 
 ## Configuration
 

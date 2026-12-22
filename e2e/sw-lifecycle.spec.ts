@@ -80,9 +80,14 @@ test('an installed app opens with the network off', async ({ page, context }) =>
     await page.reload();
     expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
+    // A visit to the API is the server's, never the app shell (`navigateFallbackDenylist`).
+    const apiVisit = await page.goto('/api/profile');
+    expect(apiVisit?.fromServiceWorker()).toBe(false);
+    await page.goto('/');
+
     await context.setOffline(true);
     await page.reload();
 
-    await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // By its words: without the cached texts the page still opens, with raw keys in their place.
+    await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
 });

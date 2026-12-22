@@ -1,21 +1,12 @@
-import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
     apiOrigin,
     buildContentSecurityPolicy,
     buildSecurityHeaders,
-    inlineScriptHashes,
     renderHeadersFile,
     securityHeaders
 } from './security-headers';
-
-const sha256 = (text: string): string =>
-    `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
 
 /** `directive -> tokens`, so a case can assert on one directive without matching the whole string. */
 const parseCsp = (csp: string): Record<string, string[]> =>
@@ -26,24 +17,7 @@ const parseCsp = (csp: string): Record<string, string[]> =>
         })
     );
 
-const INPUT = {
-    scriptHashes: ["'sha256-AAAA'"],
-    connectOrigins: ['https://api.example.com']
-};
-
-describe('inlineScriptHashes', () => {
-    it('hashes the exact text of inline scripts, however their tags are spelled, each once', () => {
-        const html =
-            '<script>a()</script ><script type="module">b()</script\n><SCRIPT>c()</SCRIPT><script>a()</script>';
-        expect(inlineScriptHashes(html)).toEqual([sha256('a()'), sha256('b()'), sha256('c()')]);
-    });
-
-    it('skips scripts that load from a URL and empty scripts', () => {
-        const html =
-            '<script src="/theme-boot.js"></script><script type="module" src="/a.js"></script><script> </script>';
-        expect(inlineScriptHashes(html)).toEqual([]);
-    });
-});
+const INPUT = { connectOrigins: ['https://api.example.com'] };
 
 describe('apiOrigin', () => {
     it('keeps the origin of an absolute URL and has none for a path, which is the own origin', () => {
@@ -55,9 +29,9 @@ describe('apiOrigin', () => {
 describe('buildContentSecurityPolicy', () => {
     const csp = parseCsp(buildContentSecurityPolicy(INPUT));
 
-    it('allows own scripts and the hashed inline ones, own and API origin for fetches, nothing else', () => {
+    it('allows own scripts only (no inline one), own and API origin for fetches, nothing else', () => {
         expect(csp['default-src']).toEqual(["'self'"]);
-        expect(csp['script-src']).toEqual(["'self'", "'sha256-AAAA'"]);
+        expect(csp['script-src']).toEqual(["'self'"]);
         expect(csp['connect-src']).toEqual(["'self'", 'https://api.example.com']);
         expect(csp['worker-src']).toEqual(["'self'"]);
         expect(csp['frame-ancestors']).toEqual(["'none'"]);
@@ -107,63 +81,21 @@ describe('renderHeadersFile', () => {
 });
 
 describe('securityHeaders plugin', () => {
-    const INLINE = 'self.__sw = 1';
-    const API_URL = 'https://api.example.com/v1';
-    let root: string;
+    const plugin = securityHeaders({ apiUrl: 'https://api.example.com/v1' });
+    const expected = buildSecurityHeaders(INPUT);
 
-    const writeIndex = (script: string): void => {
-        writeFileSync(
-            join(root, 'dist', 'index.html'),
-            `<!doctype html><head><script src="/theme-boot.js"></script><script>${script}</script></head>`
-        );
-    };
+    it('emits dist/_headers from the same source at build time', () => {
+        const emitFile = vi.fn();
+        (plugin.generateBundle as unknown as (this: unknown) => void).call({ emitFile });
 
-    /** Vite types its hooks as `fn | { handler }`; ours are plain functions, so a call site is one cast. */
-    const resolveConfig = (
-        plugin: ReturnType<typeof securityHeaders>,
-        command: 'build' | 'serve'
-    ): void => {
-        (plugin.configResolved as unknown as (config: unknown) => void)({
-            root,
-            command,
-            build: { outDir: 'dist' }
+        expect(emitFile).toHaveBeenCalledWith({
+            type: 'asset',
+            fileName: '_headers',
+            source: renderHeadersFile(expected)
         });
-    };
-
-    beforeEach(() => {
-        root = mkdtempSync(join(tmpdir(), 'security-headers-'));
-        mkdirSync(join(root, 'dist'));
-        writeIndex(INLINE);
     });
 
-    afterEach(() => {
-        rmSync(root, { recursive: true, force: true });
-    });
-
-    it('writes dist/_headers at build time, with the hash of the inline script as built', () => {
-        const plugin = securityHeaders({ apiUrl: API_URL });
-        resolveConfig(plugin, 'build');
-
-        (plugin.closeBundle as unknown as () => void)();
-
-        const file = readFileSync(join(root, 'dist', '_headers'), 'utf8');
-        expect(file).toContain(sha256(INLINE));
-        expect(file).toContain('https://api.example.com');
-        expect(file).not.toContain('/v1');
-    });
-
-    it('writes nothing while the dev server runs', () => {
-        const plugin = securityHeaders({ apiUrl: API_URL });
-        resolveConfig(plugin, 'serve');
-
-        (plugin.closeBundle as unknown as () => void)();
-
-        expect(() => readFileSync(join(root, 'dist', '_headers'))).toThrow();
-    });
-
-    it('sets every shipped header on a preview response and follows a rebuilt index.html', () => {
-        const plugin = securityHeaders({ apiUrl: API_URL });
-        resolveConfig(plugin, 'serve');
+    it('sets every shipped header on a preview response and then continues the chain', () => {
         let middleware: ((req: unknown, res: unknown, next: () => void) => void) | undefined;
         (plugin.configurePreviewServer as unknown as (server: unknown) => void)({
             middlewares: {
@@ -172,28 +104,16 @@ describe('securityHeaders plugin', () => {
                 }
             }
         });
+        const headers: Record<string, string> = {};
+        const next = vi.fn();
 
-        const respond = (): { headers: Record<string, string>; next: ReturnType<typeof vi.fn> } => {
-            const headers: Record<string, string> = {};
-            const next = vi.fn();
-            middleware?.(
-                {},
-                { setHeader: (name: string, value: string) => (headers[name] = value) },
-                next
-            );
-            return { headers, next };
-        };
-
-        const first = respond();
-        expect(first.next).toHaveBeenCalledOnce();
-        expect(first.headers).toEqual(
-            buildSecurityHeaders({
-                scriptHashes: [sha256(INLINE)],
-                connectOrigins: ['https://api.example.com']
-            })
+        middleware?.(
+            {},
+            { setHeader: (name: string, value: string) => (headers[name] = value) },
+            next
         );
 
-        writeIndex('self.__sw = 2');
-        expect(respond().headers['Content-Security-Policy']).toContain(sha256('self.__sw = 2'));
+        expect(headers).toEqual(expected);
+        expect(next).toHaveBeenCalledOnce();
     });
 });

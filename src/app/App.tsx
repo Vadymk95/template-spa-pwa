@@ -1,11 +1,10 @@
 import { Suspense, useRef, type FunctionComponent } from 'react';
-import { Outlet, ScrollRestoration } from 'react-router-dom';
+import { Outlet, ScrollRestoration } from 'react-router';
 
 import { Footer } from '@/app/Footer';
 import { Header } from '@/app/Header';
 import { PwaUpdateToast } from '@/app/PwaUpdateToast';
 import { useRouteFocus } from '@/shared/lib/useRouteFocus';
-import { ErrorBoundary } from '@/shared/ui/ErrorBoundary';
 import { SkipLink } from '@/shared/ui/SkipLink';
 
 // Fallback for lazy pages: no full-page height, so the first navigation cannot flash a scrollbar.
@@ -17,32 +16,31 @@ const RouteSkeleton: FunctionComponent = () => (
     </div>
 );
 
-// The shell every route renders in. The single Suspense catches every lazy page.
+// The shell every route renders in. The single Suspense catches every lazy page; a page error is caught
+// by the pathless route in `router.tsx`, so the header, the footer and the toast stay.
 export const App: FunctionComponent = () => {
     const mainRef = useRef<HTMLElement>(null);
     useRouteFocus(mainRef);
 
     return (
         <>
-            <ErrorBoundary>
-                <SkipLink />
-                <ScrollRestoration getKey={(location) => location.pathname} />
-                <div className="flex min-h-screen flex-col">
-                    <Header />
-                    <main
-                        ref={mainRef}
-                        id="main"
-                        tabIndex={-1}
-                        className="container mx-auto flex min-h-0 w-full flex-1 items-center justify-center px-4 py-12"
-                    >
-                        <Suspense fallback={<RouteSkeleton />}>
-                            <Outlet />
-                        </Suspense>
-                    </main>
-                    <Footer />
-                </div>
-            </ErrorBoundary>
-            {/* Outside the boundary: a render error in the app must not hide the only way to apply an update. */}
+            <SkipLink />
+            <ScrollRestoration getKey={(location) => location.pathname} />
+            <div className="flex min-h-screen flex-col">
+                <Header />
+                <main
+                    ref={mainRef}
+                    id="main"
+                    tabIndex={-1}
+                    className="container mx-auto flex min-h-0 w-full flex-1 items-center justify-center px-4 py-12"
+                >
+                    <Suspense fallback={<RouteSkeleton />}>
+                        <Outlet />
+                    </Suspense>
+                </main>
+                <Footer />
+            </div>
+            {/* Not inside the page error screen: a page error must not hide the only way to apply an update. */}
             <PwaUpdateToast />
         </>
     );

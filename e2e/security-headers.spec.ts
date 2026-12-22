@@ -15,7 +15,7 @@ const shippedHeaders = (): Record<string, string> =>
             })
     );
 
-test('the preview serves the headers dist/_headers ships, with one script hash', async ({
+test('the preview serves the headers dist/_headers ships, with no inline script allowed', async ({
     request
 }) => {
     const shipped = shippedHeaders();
@@ -28,11 +28,10 @@ test('the preview serves the headers dist/_headers ships, with one script hash',
         }
     }
 
-    // The build hashes every inline script of `index.html` into `script-src`, so an inline script
-    // added by mistake would be allowed silently. The one allowed is the worker registration.
+    // The worker registration is a file, so `script-src` needs no hash: one would allow an inline script.
     const scriptSrc = shipped['content-security-policy']
         ?.split(';')
         .map((directive) => directive.trim())
         .find((directive) => directive.startsWith('script-src '));
-    expect(scriptSrc?.match(/'sha256-/g) ?? []).toHaveLength(1);
+    expect(scriptSrc).toBe("script-src 'self'");
 });

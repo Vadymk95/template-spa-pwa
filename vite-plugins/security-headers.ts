@@ -1,7 +1,3 @@
-import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-
 import type { Plugin } from 'vite';
 
 /**
@@ -21,8 +17,6 @@ import type { Plugin } from 'vite';
  */
 
 export interface PolicyInput {
-    /** `'sha256-…'` sources for the inline scripts of the BUILT `index.html`. */
-    readonly scriptHashes: readonly string[];
     /** Origins the app fetches from besides its own. */
     readonly connectOrigins: readonly string[];
 }
@@ -36,29 +30,10 @@ const unique = (values: readonly string[]): string[] => [...new Set(values)];
 export const apiOrigin = (url: string): string | undefined =>
     URL.canParse(url) ? new URL(url).origin : undefined;
 
-/**
- * CSP hash sources for the inline scripts of a built page. The hash covers the exact text between
- * the tags, so it must be computed from the FINAL html: `vite-plugin-pwa` injects an inline
- * service-worker registration (`injectRegister: 'inline'`) whose text changes with the config.
- */
-export const inlineScriptHashes = (html: string): string[] => {
-    const hashes: string[] = [];
-    for (const [, attributes = '', body = ''] of html.matchAll(
-        /<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi
-    )) {
-        if (/\bsrc\s*=/i.test(attributes) || body.trim() === '') continue;
-        hashes.push(`'sha256-${createHash('sha256').update(body).digest('base64')}'`);
-    }
-    return unique(hashes);
-};
-
-export const buildContentSecurityPolicy = ({
-    scriptHashes,
-    connectOrigins
-}: PolicyInput): string => {
+export const buildContentSecurityPolicy = ({ connectOrigins }: PolicyInput): string => {
     const directives: Record<string, readonly string[]> = {
         'default-src': [SELF],
-        'script-src': [SELF, ...scriptHashes],
+        'script-src': [SELF],
         // The build emits CSS files and React sets `style` through CSSOM, which a CSP does not block.
         'style-src': [SELF],
         // Assets under `assetsInlineLimit` are inlined as data: URIs.
@@ -99,39 +74,23 @@ export const renderHeadersFile = (headers: Record<string, string>): string =>
         .map(([name, value]) => `  ${name}: ${value}`)
         .join('\n')}\n`;
 
-const headersFor = (distDir: string, apiUrl: string): Record<string, string> => {
-    const html = readFileSync(join(distDir, 'index.html'), 'utf8');
-    const origin = apiOrigin(apiUrl);
-    return buildSecurityHeaders({
-        scriptHashes: inlineScriptHashes(html),
-        connectOrigins: origin ? [origin] : []
-    });
-};
-
 /** `apiUrl` is the address the app calls (`vite.config.ts` resolves it the way `src/shared/api/client.ts` does). */
 export const securityHeaders = ({ apiUrl }: { apiUrl: string }): Plugin => {
-    let distDir = '';
-    let isBuild = false;
+    const origin = apiOrigin(apiUrl);
+    const headers = buildSecurityHeaders({ connectOrigins: origin ? [origin] : [] });
 
     return {
         name: 'security-headers',
-        // No `apply`: the plugin must stay in the pipeline for `vite preview` as well as for the build.
-        configResolved(config) {
-            distDir = resolve(config.root, config.build.outDir);
-            isBuild = config.command === 'build';
-        },
-        // After every other plugin has written `index.html`, so the hashes are those of the shipped file.
-        closeBundle() {
-            if (!isBuild) return;
-            const file = renderHeadersFile(headersFor(distDir, apiUrl));
-            writeFileSync(join(distDir, '_headers'), file);
+        generateBundle() {
+            this.emitFile({
+                type: 'asset',
+                fileName: '_headers',
+                source: renderHeadersFile(headers)
+            });
         },
         configurePreviewServer(server) {
             server.middlewares.use((_req, res, next) => {
-                // Read per request: a rebuild under a running preview changes the inline-script hash.
-                for (const [name, value] of Object.entries(headersFor(distDir, apiUrl))) {
-                    res.setHeader(name, value);
-                }
+                for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
                 next();
             });
         }

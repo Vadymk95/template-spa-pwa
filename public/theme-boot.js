@@ -1,9 +1,9 @@
 /*
  * Theme boot — runs before the first paint, from <head>, as an external file so the CSP
  * (`script-src 'self'`) allows it without `'unsafe-inline'`. It applies the same decision
- * `src/hooks/theme/useTheme.ts` makes later (localStorage `theme` → light / dark / system → OS
+ * `src/shared/lib/useTheme.ts` makes later (localStorage `theme` → light / dark / system → OS
  * preference), so the page never paints the light tokens and then flips to dark after hydration.
- * Keep the storage key equal to `STORAGE_KEY` in `src/hooks/theme/useTheme.ts`.
+ * Keep the storage key equal to the one in `src/shared/lib/useTheme.ts`.
  */
 (function () {
     try {

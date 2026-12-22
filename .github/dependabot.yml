@@ -19,15 +19,20 @@ updates:
           # size-limit and @size-limit/* peer each other exactly; an update that splits them fails ERESOLVE, minor or major.
           size-limit:
               patterns: ['size-limit', '@size-limit/*']
+          # vitest and @vitest/* peer each other exactly, like the size-limit pair.
+          vitest:
+              patterns: ['vitest', '@vitest/*']
           minor-and-patch:
               update-types: ['minor', 'patch']
-              # The size-limit pair must never be split across groups; the group above owns it.
-              exclude-patterns: ['size-limit', '@size-limit/*']
-      # Every ignore below mirrors an entry in scripts/version-holds.json, which holds the reason
-      # and the lift condition; `npm run verify` (check-version-holds) fails when the two disagree.
-      # An ignore that outlives its reason silently withholds security patches: re-check the
-      # reason before adding or keeping one.
+              # The size-limit and vitest packages must never be split across groups; the groups above own them.
+              exclude-patterns: ['size-limit', '@size-limit/*', 'vitest', '@vitest/*']
+      # Every ignore is a version hold: lift it when its reason is gone, or it withholds security patches.
+      # msw 3 breaks @vitest/mocker. typescript stays inside
+      # typescript-eslint's peer range. eslint and @eslint/js stay inside the peers of eslint-plugin-react and
+      # eslint-plugin-jsx-a11y. @types/node follows engines.node.
       ignore:
+          - dependency-name: msw
+            versions: ['>=3']
           - dependency-name: typescript
             versions: ['>=6.1']
           - dependency-name: eslint
@@ -36,12 +41,6 @@ updates:
             versions: ['>=11']
           - dependency-name: '@types/node'
             versions: ['>=25']
-          - dependency-name: vitest
-            versions: ['>=5']
-          - dependency-name: '@vitest/coverage-v8'
-            versions: ['>=5']
-          - dependency-name: msw
-            versions: ['>=3']
 
     - package-ecosystem: github-actions
       directory: '/'

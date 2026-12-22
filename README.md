@@ -1,684 +1,80 @@
 # React SPA + PWA Foundation
 
-Production-ready React 19 + Vite 8 + TypeScript 6 **SPA + PWA** template — routing, Zustand + TanStack Query, i18next, Tailwind v4, Vitest, Playwright, and a fully wired PWA layer (manifest, Workbox precache, prompt-mode update toast, install hook) pre-configured.
+Press **Use this template**, then choose **Private**. Do not press Fork: a fork of a public repository is always public.
 
-## 📑 Table of Contents
+An installable React 19 + Vite 8 + TypeScript 6 starter with a service worker, routing, TanStack Query, i18next, Tailwind v4, Vitest and Playwright. One command, `npm run verify`, runs every check, at push and in CI.
 
-- [Prerequisites](#-prerequisites)
-- [Quick Start](#-quick-start)
-- [Forking / rename checklist](#forking-this-template-rename-checklist)
-- [Tech Stack](#-tech-stack)
-- [PWA](#-pwa)
-- [Project Structure](#-project-structure)
-- [Configuration](#-configuration)
-- [Development Workflow](#-development-workflow)
-- [Key Patterns](#-key-patterns)
-- [Testing](#-testing)
-- [Build & Deployment](#-build--deployment)
-- [Security & Production](#-security--production)
-- [Optional Additions](#-optional-additions)
-- [Removed in v3.1.0 — Restore If Needed](#-removed-in-v310--restore-if-needed)
+## Start a project
 
-## 📋 Prerequisites
+Needs Node 24.15+ (`nvm use` reads `.nvmrc`), npm 11.10+ and git. gitleaks is optional locally: the push hook scans with it when it is installed, CI always does.
 
-- **Node.js v24+** (use `nvm` for version management)
-- **npm 11.10+** (comes with Node.js 24.15+; `engines.npm` enforces it, because `.npmrc` `min-release-age` is ignored by older npm)
-- **Git**
-- **lsof** for the push gate, which uses it to clear a stale preview server from port 4173 (macOS ships it; Debian/Ubuntu: `apt-get install lsof`; a stock `node:*-bookworm` image has none)
+1. Clone your new repository and run:
 
-Strict version pinning via `.nvmrc` and `package.json` engines.
+    ```bash
+    npm install && npm run setup -- --name my-app --title "My App"
+    ```
 
-## ⚡ Quick Start
+    It renames the package and the product title wherever the template states them (page title, manifest name, short name and description, iOS home-screen title, locale file, headings), installs the git hooks (`.npmrc` turns install scripts off, so `npm install` alone installs none), then deletes itself. It refuses a dirty working tree. Review `git diff`, then commit.
 
-```bash
-# Clone the repository
-git clone <your-repo-url>
-cd <your-project-folder>
+2. Enable Actions: open the Actions tab of your repository and switch workflows on if GitHub asks.
+3. Open a first pull request and merge it once both checks, `verify` and `secrets`, have reported. A required check that never reported stays Pending, so the ruleset comes after this step, not before.
+4. Import the ruleset from `.github/ruleset.json`: Settings, Rules, Rulesets, New ruleset, Import a ruleset. Or with the GitHub CLI:
 
-# Activate Node.js v24.15+ (from .nvmrc)
-# If `nvm use` reports "version not installed", run `nvm install` first —
-# `engines.node: ">=24.15.0"` will block `npm install` with EBADENGINE otherwise.
-nvm use
+    ```bash
+    gh api --method POST repos/OWNER/REPO/rulesets --input .github/ruleset.json
+    ```
 
-# Install dependencies, install git hooks once (lifecycle scripts are
-# disabled via .npmrc — supply-chain guard), then start the dev server
-npm install && npm run prepare && npm run dev
-```
+    It protects the default branch and requires `verify` and `secrets`. It asks for no approving review, because the author of a pull request cannot approve it and a sole owner would block every merge; a team sets `required_approving_review_count` to 1 in its own copy first. **A ruleset does not work on a private repository on GitHub Free.** There, nothing blocks a push to the default branch: the pre-push hook is the gate, so merge only on a green CI by hand. To get enforcement, make the repository public or move to a paid plan.
 
-> Open <http://localhost:3000> to see the app.
-> Open <http://localhost:3000/dev/ui> to see the UI Playground (DEV-only, template seed).
+5. Replace `src/pages/HomePage.tsx` whole with your first page. The smoke test needs only a `main` and an `h1` on `/`, `/login` and an unknown route, not any text, so it stays green.
+6. Make it yours as a PWA (below), then deploy (below).
 
-**Next steps after installation:**
+## PWA: before you ship
 
-1. Create a `.env` file only if your project needs environment variables
-2. Customize `index.html` meta tags for your project (description, app title) and the manifest's name, description and colours in `app.config.ts`
-3. Replace placeholder PWA assets — see [PWA](#-pwa)
-4. Review [Key Patterns](#-key-patterns)
+- **Replace the three icons**: `public/icons/192x192.png`, `512x512.png` and `apple-touch-icon.png` are red "REPLACE ME" placeholders. Keep the paths and sizes (192, 512 and 180 px). Setup does not touch them. No maskable icon and no screenshots ship: both need real artwork.
+- **Set the identity** in `app.config.ts` `manifestIdentity`. Setup already wrote `name`, `short_name` and `description` from your title; write a real description, and choose `lang`, `theme_color` and `background_color`. Match the colours in the two `theme-color` tags of `index.html`, and add `appName` and the `pwa.*` update-prompt text to each `public/locales/{lng}/common.json` you add.
+- **Shared devices.** The worker's scope is `/`, so it sees every request of the origin. It precaches the build and stores no API answer. The installed app reopens its existing window (`launch_handler` `navigate-existing`), so on a shared device the last person's screen can still be there. Sign-out clears the query cache; clear any other user state you add.
+- **Hosts must not cache `index.html`, `sw.js` or `manifest.webmanifest` for long.** Send `Cache-Control: public, max-age=0, must-revalidate` for them. A long-cached `sw.js` delays every update by hours and the update prompt never shows. Files under `assets/` are content-hashed: `max-age=31536000, immutable` is safe. `dist/_headers` carries the security headers only. After a deploy, look at the `sw.js` response in DevTools, Network.
 
-## Forking this template: rename checklist
-
-After cloning and `npm run prepare`, run one command from the repository root. It reads and writes files only: no install, no network, no `gh`, and git history is never touched.
+## Commands
 
 ```bash
-npm run fork:init -- --name my-app --title "My App" [--holder "My Company Ltd"] [--private] [--dry-run]
+npm run dev          # dev server on http://localhost:3000
+npm run fix          # ESLint autofix, then Prettier
+npm test             # unit tests
+npm run test:e2e     # Playwright, Chromium, against the last build (npm run build first)
+npm run verify       # the whole check
 ```
 
-It refuses on a dirty working tree, on an invalid package name, an empty title or an unknown option, and on a second run (it writes `.template-origin.json`, and that file's presence is the refusal). A successful run also removes the command from your fork (the script, its test, the `package.json` entry and this description of it, leaving the list below) so your gate does not carry a test of a one-time tool; `docs:check` judges that final tree, and if it is red the command stays whole. What it does:
+`npm run verify` is: hooks check, types, ESLint, format, unit tests, build, bundle budget, Chromium install, browser tests, `npm audit`. The other scripts are in `package.json`, one line each in `AGENTS.md`. Hooks: lint-staged on commit, commitlint on the message, `verify` on push. The service worker is built only by `npm run build`; the browser tests run it against `vite preview`, and `npm run dev` registers none.
 
-- **Identity** — the `package.json` name and both root entries of `package-lock.json`; the `index.html` `<title>`, the manifest `name` in `app.config.ts`, the `appName` copy in `public/locales/en/common.json`, the `toHaveTitle` expectation in `e2e/smoke.spec.ts`, the heading of this file and the manifest row of `.cursor/brain/PWA.md`; the title lines of `AGENTS.md` and `.cursor/brain/PROJECT_CONTEXT.md`; the `LICENSE` copyright holder when `--holder` is given.
-- **Version start** — the version restarts at `0.1.0` in `package.json` and the lock file; `CHANGELOG.md` restarts empty. The template ships no release automation, so no release file is touched.
-- **Origin record** — `.template-origin.json` names the template, its version and its commit.
-- **Decision history** — `.cursor/brain/DECISIONS.md` starts with its header, an empty index and a pointer at the template's version; the `§` pointers into the old entries in other docs become quoted entry names, which `docs:check` does not pin. The script runs `docs:check` at the end and exits 1 if it is red.
-- **`--private`** — for a private repository without a code-scanning licence: the `codeql` job in `.github/workflows/security.yml` leaves (no required check names it). Sources: [Where the security workflow works](#where-the-security-workflow-works).
-- **What is left** — printed at the end, in order, with the exact `gh` commands: enable Actions, the `gate-change` label, one pull request, then the ruleset ([why in this order](#what-your-fork-does-not-inherit)), and the settings that are only switches.
+## Configuration
 
-What it does not do, and you decide:
+- **`VITE_API_URL`**, the base of your API. Development falls back to `http://localhost:3001/api`; a production build falls back to `/api`, the same origin. Set it when the API lives on another origin; the Content-Security-Policy `connect-src` follows it. Every `VITE_*` value ships to the browser, so it is never a secret. Copy `.env.example` to `.env` for local values.
+- **Languages**: `src/shared/i18n/constants.ts` lists the languages and namespaces; each namespace is a file `public/locales/{lng}/{ns}.json`. Repeat `appName` in every language file you add.
+- **Fonts**: `app.config.ts` `webFontUrls` lists the stylesheets of the web fonts the build self-hosts (Inter now). Empty the list to drop the font, and set the family in `--font-sans` in `src/index.css`.
+- **Brand tokens**: `src/index.css`, in `:root` and `.dark`.
+- **Page meta and licence**: the commented `<meta>` tags in `index.html`. The licence is MIT; swap `LICENSE` for a proprietary notice if the app is closed.
+- **Repository layout**: keep the app at the git root. `npm run hooks:check` refuses to run from a subfolder.
+- **Security headers**: `vite-plugins/security-headers.ts` is the one source. `vite build` writes them to `dist/_headers`, `vite preview` sends them, a unit test pins them. Adapting the policy and carrying it to a host: `SECURITY_REQUIREMENTS.md`.
 
-- **Languages** — `src/lib/i18n/constants.ts`: `SUPPORTED_LANGUAGES` (add locales beyond `'en'`), `DEFAULT_LANGUAGE`, and the namespace lists `DEFAULT_NAMESPACES` / `LAZY_NAMESPACES` (each must match a folder under `public/locales/{lng}/{ns}.json`); repeat `appName` and the consumer-facing `pwa.*` toast copy in every locale file you add.
-- **Manifest, icons and iOS title** — `app.config.ts` `manifestIdentity`: `short_name` (still `React PWA`), `description`, `lang`, `theme_color` and `background_color`; `index.html`: `apple-mobile-web-app-title` (still `React PWA`) and the two `theme-color` tags; `public/icons/{192x192,512x512,apple-touch-icon}.png`: swap the red "REPLACE ME" placeholder icons for branded PNGs at the same paths and sizes (see [PWA](#-pwa)). `app.config.ts` is not a gate file, so these edits need no `gate-change` label.
-- **Fonts** — `app.config.ts` `webFontUrls` (Inter by default; change it for another web font, or empty the list to drop the web font) and the family in `--font-sans` in `src/index.css`.
-- **Page meta and licence** — the commented-out `<meta name="robots">` and the `<meta name="description">` in `index.html`. MIT suits an open project; for a **proprietary/commercial** app delete `LICENSE` and set `package.json` `"license": "UNLICENSED"` (the repo is already `private`).
-- **Template seeds** — they stay: they are live components and gate fixtures. When you outgrow the demo modules, follow [`.cursor/brain/TEMPLATE_SEEDS.md`](.cursor/brain/TEMPLATE_SEEDS.md) to graduate or remove them.
-- **Repository layout** — keep the app at the git root: `scripts/check-hooks.mjs` refuses to run from a subfolder of the repository, because every gate script reads git paths relative to the repository root.
-- **Version holds** — keep `scripts/version-holds.json`: `verify` fails on a drift, and each hold is re-checked against your own Dependabot PRs, lifted when its condition is met.
+## Deploy
 
-## 🚀 Tech Stack
+`npm run build` writes a static site to `dist/`. Any static host works if it follows the cache rule above.
 
-### Core
+- **Headers.** `dist/_headers` is read by Netlify and Cloudflare Pages. Other hosts copy the values: `SECURITY_REQUIREMENTS.md`.
+- **Deep links.** The app routes in the browser, so the host must answer an unknown path with `index.html`. `public/_redirects` (`/* /index.html 200`) does that on Netlify; without it, reloading `/login` is a 404. Netlify does not rewrite a path that is a real file: "By default, you can't shadow a URL that actually exists within the site" ([rewrites and proxies](https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/)), so `/sw.js` and `/manifest.webmanifest` stay files.
+- **Cloudflare Pages** needs no rule: with no top-level `404.html` it serves the root `index.html` for unmatched paths ([serving pages](https://developers.cloudflare.com/pages/configuration/serving-pages/)). It ignores the `/* /index.html 200` line in `public/_redirects` with the warning "Infinite loop detected in this rule and has been ignored" ([parser](https://github.com/cloudflare/workers-sdk/blob/main/packages/workers-shared/utils/configuration/parseRedirects.ts)); delete the file to silence it. **Cloudflare Workers static assets** need `assets.not_found_handling` set to `single-page-application` in the Wrangler config ([SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)).
+- **Brotli.** The build also writes `.br` files next to every script, stylesheet, HTML and JSON file over 1 KB. The host must serve one when the request sends `Accept-Encoding: br`, with `Content-Encoding: br` and the original `Content-Type`. If your host cannot, remove `vite-plugin-compression` from `vite.config.ts`.
+- Set `VITE_API_URL` for the production build when the API is on another origin, and check the deployed response headers on a deep link such as `/login`.
 
-- **React 19** — latest features, no React import needed for JSX
-- **Vite 8** — official `vite` package with **Rolldown** + **Oxc** for production builds ([migration from `rolldown-vite`](https://vite.dev/guide/migration))
-- **TypeScript 6** — strict mode with `@/*` path aliases
-- **React Router v7** — automatic lazy loading
+## What was removed, and where to find it
 
-### State & Data
-
-- **Zustand 5** — global state with devtools & auto-selectors
-- **TanStack Query v5** — server state management
-- **React Hook Form + Zod** — type-safe form validation
-
-### Internationalization
-
-- **i18next 26 + react-i18next 17** — with lazy loading
-- **i18next-http-backend** — loads translations from `/public/locales/{lng}/{ns}.json`
-- **i18next-browser-languagedetector** — auto-detects language from localStorage → browser → fallback
-
-### UI & Styling
-
-- **Tailwind CSS v4** — utility-first with CSS-based design tokens (`src/index.css` via `@theme inline {}`, no `tailwind.config.ts`)
-- **Shadcn UI** — accessible components with CVA (Class Variance Authority)
-- **Web fonts** — self-hosted via `vite-plugin-webfont-dl` from the URLs in `app.config.ts` (Inter by default, so every machine renders the same font; zero external requests at runtime)
-- **Lucide React** — icon library
-
-### PWA
-
-- **vite-plugin-pwa 2.x** — `generateSW` mode (Workbox under the hood), `registerType: 'prompt'`
-- **PwaUpdateToast** — auto-mounted i18n-aware update toast driven by `useRegisterSW`
-- **`usePwaInstall` hook** — `beforeinstallprompt` capture + manual install flow (UI is consumer's choice)
-- **Manifest** — standard W3C fields + Chromium-only `display_override` / `launch_handler`
-- **Build verification** — `scripts/check-pwa.mjs` inside `npm run verify` (asserts manifest fields, populated SW precache, iOS / theme-color meta tags survived minify)
-
-### Developer Experience
-
-- **ESLint 10** — Flat Config with import-x, jsx-a11y, layer boundaries, no-magic-numbers, raw-hex ban, Tailwind class hygiene
-- **Oxlint** — fast structural pre-pass in CI and lint-staged
-- **Prettier 3** — code formatting
-- **Husky + lint-staged** — git hooks for quality gates
-- **Commitlint** — conventional commits enforcement
-- **Vitest 4** — unit testing with Testing Library
-- **Playwright** — E2E tests; browsers installed on demand by `scripts/ensure-playwright.mjs`
-
-## 📲 PWA
-
-The template ships as an installable PWA. Full architectural reference: [`.cursor/brain/PWA.md`](./.cursor/brain/PWA.md). Quick consumer-facing summary below.
-
-### What's wired
-
-- **Manifest** — `vite.config.ts` → `VitePWA({ manifest: {...} })`; `name`, `short_name`, `description`, `lang`, `theme_color` and `background_color` come from `app.config.ts`. `id`, `scope`, `start_url`, `name`, `description`, `display: 'standalone'`, `display_override`, `theme_color`, `background_color`, `icons`, `launch_handler`. Chromium-only fields are inert in Safari / Firefox.
-- **Service Worker** — generated as `dist/sw.js` (Workbox precache for all build assets + `public/locales/*.json`). Update strategy: `prompt`. No `runtimeCaching` by default.
-- **Update flow** — `PwaUpdateToast` (auto-mounted in `App.tsx`) shows when a new SW is waiting. Refresh button calls `updateServiceWorker(true)`; dismiss persists to `sessionStorage` until tab close.
-- **Install flow** — `usePwaInstall()` exposes `{ isAvailable, install }`. `beforeinstallprompt` is captured at module load (`src/lib/pwa/installPromptCapture.ts` is side-effect imported from `main.tsx`). Consumer mounts the install button at their chosen moment-of-value.
-- **iOS / Android meta** — `index.html` ships `mobile-web-app-capable` AND `apple-mobile-web-app-capable` (iOS splash regression workaround per next.js#74524), `apple-mobile-web-app-status-bar-style: default`, `apple-mobile-web-app-title`, `apple-touch-icon` link, `theme-color` × 2 with media queries.
-- **Dev mode** — `devOptions.enabled: false`. The PWA SW is PROD-only; MSW's `mockServiceWorker.js` is DEV-only — they never coexist.
-
-### Replace before deploying
-
-Before shipping a fork, replace these placeholders:
-
-1. **Icons** — `public/icons/{192x192,512x512,apple-touch-icon}.png` are red "REPLACE ME" placeholders generated by `scripts/generate-placeholder-icons.mjs`. Drop in branded PNGs at the same paths and dimensions. (Maskable icon is intentionally **not** shipped — see `PWA.md`.)
-2. **Manifest text** — `app.config.ts` `manifestIdentity`: `name` / `short_name` / `description` / `theme_color` / `background_color` / `lang`.
-3. **iOS title** — `index.html` `apple-mobile-web-app-title`.
-4. **Translated strings** — `public/locales/en/common.json` `pwa.*` keys (consumer-facing toast copy).
-5. **Hosting cache headers** — see [Build & Deployment](#-build--deployment) for the contract.
-
-### Don't (load-bearing rules)
-
-- Don't switch `registerType: 'prompt'` to `'autoUpdate'` post-deploy — destructive (vite-plugin-pwa #228).
-- Don't drop `apple-mobile-web-app-capable` because MDN says deprecated — iOS splash silently breaks.
-- Don't ship `purpose: 'any maskable'` on a single icon — anti-pattern (web.dev/maskable-icon).
-- Don't change `injectRegister: 'inline'` to `'auto'` — the app imports `virtual:pwa-register/react` for the update toast, so `'auto'` skips injection and SW registration becomes gated on the React tree mounting (i18n init can race).
-- Don't enable `devOptions.enabled: true` — breaks MSW.
-
-## 🛠 Project Structure
-
-```
-src/
-  components/
-    common/
-      ErrorBoundary/       # App-level ErrorBoundary with i18n fallback
-      I18nInitErrorFallback/ # i18n init failure shell (English-only)
-      PwaUpdateToast/      # Auto-mounted i18n-aware SW update toast
-      RouteErrorBoundary/  # Router-level error element
-      RouteSkeleton/       # Suspense fallback for lazy routes
-      SkipLink/            # Accessibility skip-to-content link
-    layout/
-      Header/              # App header
-      Footer/              # App footer
-      Main/                # Main content wrapper
-    ui/                    # Shadcn UI primitives (Button, Input, etc.)
-  hocs/
-    ProtectedRoute.tsx     # Auth gate for nested routes
-    WithSuspense.tsx       # Suspense wrapper for lazy pages
-  hooks/
-    i18n/
-      useI18nReload.ts     # i18n hot reload hook (dev-only)
-    pwa/
-      usePwaInstall.ts     # beforeinstallprompt + manual install (UI is consumer's choice)
-    theme/
-      useTheme.ts          # light / dark / system theme toggle
-  lib/
-    api/
-      client.ts            # Base API client (delete if using BaaS SDK)
-      auth.ts              # getAuthToken helper (avoids circular imports)
-    i18n/
-      index.ts             # i18next configuration
-      constants.ts         # Language and namespace constants
-      resources.ts         # TypeScript types for translations
-    pwa/
-      installPromptCapture.ts # Eager beforeinstallprompt listener (side-effect from main.tsx)
-    webVitals/             # subscribeStandard / subscribeAttribution
-    queryClient.ts         # TanStack Query factory
-    vitals.ts              # Web Vitals lazy reporting
-    logger.ts, utils.ts    # observability + cn()
-  pages/
-    HomePage/              # Index route (eager)
-    LoginPage/             # Form page (react-hook-form + zod + auth store)
-    DashboardPage/         # Protected route example
-    DevPlayground/         # UI Kit showcase (DEV-only, template seed)
-    NotFoundPage/          # 404 page
-  router/
-    index.tsx              # Router assembly
-    routes.ts              # Route path constants
-    modules/
-      base.routes.tsx      # Base route module
-  store/
-    user/                  # userStore (persist middleware) + tests
-    utils/
-      createSelectors.ts   # Auto-selector utility
-  test/
-    setup.ts               # Vitest config
-    server.ts, handlers.ts # MSW node adapter
-    test-utils.tsx         # renderWithProviders
-  App.tsx                  # Layout shell
-  env.ts                   # @t3-oss/env-core validated public env
-  main.tsx                 # Entry point
-```
-
-## ⚙️ Configuration
-
-### Key Configuration Files
-
-| File               | Purpose                                         |
-| ------------------ | ----------------------------------------------- |
-| `vite.config.ts`   | Build configuration, plugins, chunking strategy |
-| `app.config.ts`    | App name, colours and web font URLs             |
-| `tsconfig.json`    | TypeScript project references and path aliases  |
-| `eslint.config.js` | Linting rules (Flat Config) including jsx-a11y  |
-| `.oxlintrc.json`   | Oxlint rules for the fast pre-pass              |
-| `.nvmrc`           | Node.js version (v24.15)                        |
-| `.env`             | Optional local environment variables            |
-
-### TypeScript Configuration
-
-- **Path Aliases:** `@/*` → `./src/*`; `@locales/*` → `./public/locales/*`
-- **Strict Mode:** enabled across `tsconfig.app.json`, `tsconfig.node.json` and `tsconfig.e2e.json`, with `noUncheckedIndexedAccess` and `noImplicitOverride` on
-- **Project References:** split configs for app, node scripts, unit tests and the browser specs (`e2e/`, the Playwright configs)
-
-### Vite Configuration
-
-Key optimizations configured in `vite.config.ts`:
-
-- **Minification:** Oxc (faster than Terser)
-- **Chunking:** vendor splitting via `build.rolldownOptions.output.codeSplitting.groups` (`react-vendor`, `ui-vendor`, `state-vendor`, `i18n-vendor`, `schema-vendor`)
-- **Compression:** Brotli (`.br`) files generated at build time
-- **Source Maps:** disabled in production output (`sourcemap: false`)
-- **Fonts:** the URLs in `app.config.ts` (Inter by default; an empty list ships no web font) are downloaded at build time and self-hosted via `vite-plugin-webfont-dl`
-- **FOUC Prevention:** custom `htmlOptimize` plugin (`vite-plugins/html-optimize.ts`)
-- **PWA:** `vite-plugin-pwa` (Workbox, generateSW + prompt-mode) — registered AFTER `removeMswPlugin` so MSW's worker is stripped before Workbox precache scans. See [PWA](#-pwa) and [`.cursor/brain/PWA.md`](./.cursor/brain/PWA.md).
-- **Bundle Analysis:** `ANALYZE=true npm run build` → `dist/bundle-analysis.html`
-
-### Environment Variables
-
-- **Public variables:** prefixed with `VITE_*` (exposed to browser); validated in `src/env.ts`
-- **Private variables:** no prefix (server-side only)
-- **Template:** add values to local `.env` as needed, for example:
+The template used to ship a gate harness: phased push scripts, a docs checker, mutation testing, a second linter, Lighthouse, extra browser engines, thirteen rule files, brain documents, slash commands and a changelog. All of it is under the git tag `before-diet`:
 
 ```bash
-VITE_API_URL=http://localhost:3001/api
-VITE_WEB_VITALS_ATTRIBUTION=false
-VITE_ENABLE_MSW=false
+git show before-diet:<path>
+git ls-tree -r --name-only before-diet
 ```
 
-## 🔄 Development Workflow
-
-### Available Scripts
-
-The gate scripts (`verify` and its variants; `ci:local`) and the iteration loop (`e2e:one`, `probe`, `test:one`, `trace:report`, `docs:check`, `fix`, `bench:verify`, `smoke:dev`, `test:mutation`) are listed once, in `AGENTS.md` § Commands / the gate. The rest:
-
-| Command                            | Description                                                                                         |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `npm run dev`                      | Start Vite dev server (port 3000)                                                                   |
-| `npm run build`                    | Type-checked production build (Oxc + Brotli)                                                        |
-| `npm run preview`                  | Serve production build locally                                                                      |
-| `npm run typecheck`                | Runs `tsc -b` (no emit)                                                                             |
-| `npm run typecheck:force`          | Runs `tsc -b --force` (no emit): re-checks every project, ignoring incremental state                |
-| `npm run lint`                     | Run ESLint                                                                                          |
-| `npm run lint:oxlint`              | Fast Oxc-based lint pass (pre-ESLint)                                                               |
-| `npm run format`                   | Format codebase with Prettier                                                                       |
-| `npm run format:check`             | Check code formatting                                                                               |
-| `npm test`                         | Run unit tests (Vitest)                                                                             |
-| `npm run test:watch`               | Run tests in watch mode                                                                             |
-| `npm run test:coverage`            | Run tests with coverage report                                                                      |
-| `npm run test:e2e`                 | Playwright E2E (vite dev locally unless preview)                                                    |
-| `npm run test:e2e:prod`            | Playwright against `vite preview` (verify gate)                                                     |
-| `npm run test:e2e:ui`              | Playwright UI mode                                                                                  |
-| `npm run verify:pwa`               | Assert manifest fields, populated SW precache, PWA meta tags retained                               |
-| `npm run icons:placeholders`       | Regenerate placeholder PWA icons in `public/icons/`                                                 |
-| `npm run verify:web-vitals-chunks` | Assert standard vs attribution web-vitals chunks                                                    |
-| `npm run build:analyze`            | Bundle visualizer (`ANALYZE=true`)                                                                  |
-| `npm run perf:ci`                  | Lighthouse budgets (`lighthouserc.json`) against the preview build; `lighthouse.yml` runs it weekly |
-| `npm run audit:gate`               | Fail-closed dependency audit with a self-expiring allowlist                                         |
-| `npm run lock:age`                 | Fails a lockfile version younger than `min-release-age` unless allowed (reason + expiry)            |
-| `npm run gate:integrity`           | Lists gate files and suppressions this branch changes vs the default branch (CI: PR base)           |
-
-### The gate
-
-`npm run verify` is every offline check; `npm run verify:ci` is
-what CI runs. The gate is tiered by moment (iterate, measure, commit, push, CI), and the ONLY definition of
-which script belongs to which moment, what the push runs in each phase and what is never run by hand is
-`AGENTS.md` § Commands / the gate. Stage timings: `.cursor/brain/VERIFICATION.md`. The stages of each gate
-script, in order: `scripts/gate-tiers.json` (`checks.<name>.chain`, checked against `package.json` by `docs:check`) — not repeated here on purpose.
-
-`npm test` deliberately does not enforce coverage — the thresholds in `vitest.config.ts` only apply with
-`--coverage`, which is why the gate uses `test:coverage`.
-
-### Git Hooks
-
-**Pre-commit** (via Husky + lint-staged):
-
-1. `lint-staged` — autofix of the **staged** files (the tools it runs: `lint-staged` in `package.json`)
-2. TDD gate — a staged `src` logic file with no co-located `*.test.*` that is tracked or staged blocks the commit (the gate repeats the check over the whole branch; the first commit of a repository is not judged, there is nothing earlier to compare with)
-3. Docs-drift check, when the staged set touches docs, rules, commands, brain files, hooks or the tier data (`scripts/docs-trigger.mjs`)
-
-The repo-wide checks are the push's, not the commit's: a drift that `lint-staged` leaves in a
-partly staged file fails the push. On failure the hook prints the remedy: `npm run fix && git add -u`.
-
-**Commit message** (via Commitlint):
-
-- Enforces `type(scope): subject`, max 96 chars
-
-**Pre-push:**
-
-- `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 (this template repository) skips the stages that need a build; phase 1, and any fork (`.template-origin.json`), runs the whole gate (`verify:full`) on every browser engine.
-- The harness's own tests live in gatelaw and run there; this repository keeps the tests that read it (the files named `*.repo.test.mjs` and the guards over its configs) and byte-identical copies of the three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`), so they still guard what is added here. No push leaves a test out.
-
-The hooks exist only after `npm run prepare` (lifecycle scripts are disabled via `.npmrc`). `check-hooks` is the first
-step of `verify:iter` and of `verify`: on a clone without hooks they stop with "Git hooks are not installed", so a push
-cannot go out with no gate and no output. The check also reads the hook files: a hook with a body under `.husky/` and
-no executable file where git looks for it is refused by name.
-
-### CI (GitHub Actions)
-
-**`ci.yml`** — on a pull request into the default branch only; nothing runs on a push to it. The push is the full
-gate, so a pull request runs one short job (Node 24.x, `npm ci --ignore-scripts`, the production build, the bundle
-budget `npm run size:check`, gitleaks over the whole history). A Dependabot pull request never passes a push: that
-job skips it, and a second job runs the single `npm run verify:ci` step instead (one step on purpose, see the gate
-rule above, so this section never has to list stages again). The required checks are the ones in
-`.github/ruleset.json` (a skipped job reports success). The tier law's CI bullet in `AGENTS.md` is the one place that
-says why. **`lighthouse.yml`** — Lighthouse CI against the preview build, weekly and on demand, not a required check.
-
-**`security.yml`** — a weekly cron and on demand: gitleaks over the full history and CodeQL
-`security-extended`; zizmor over this repository's workflow files also runs on a pull request that changes
-`.github/**` (fails on medium and above; `.github/zizmor.yml` lifts a checkout that keeps its credentials to that
-level, so `persist-credentials: false` on every checkout is enforced). A pull request's own secret scan is the
-`build` job of `ci.yml`. **`mutation.yml`** — the weekly StrykerJS strength gate (`npm run test:mutation`).
-
-### Where the security workflow works
-
-`gitleaks` runs anywhere — it executes the scanner itself and fails the job on a finding, independent of
-any GitHub feature or plan. Its job grants `pull-requests: read`, which a private repository needs on a pull
-request (the action lists the PR's commits through the API). The action only asks for a `GITLEAKS_LICENSE`
-when the repository is owned by an **organisation**; a personal account needs nothing.
-
-`codeql` needs GitHub **code scanning**, and whether that works depends on the repository. On a **public**
-repository it is free: "Some of these features, such as code scanning and secret scanning, are enabled for
-public repositories by default"
-([About GitHub Advanced Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security)).
-A **private** repository needs a GitHub Code Security license ("If you want to use code scanning on private
-repositories, you need a GitHub Code Security license",
-[About code scanning](https://docs.github.com/en/code-security/code-scanning/introduction-to-code-scanning/about-code-scanning)),
-and only a GitHub Team or GitHub Enterprise plan can buy one ("You must be on a GitHub Team or GitHub
-Enterprise plan in order to purchase GitHub Code Security", first link). Without it the analyze step fails
-while uploading results (`Code scanning is not enabled for this repository`, HTTP 403), and a required check
-that can never pass teaches people to ignore red. A private fork therefore either gets the license, or
-deletes the `codeql` job and keeps `gitleaks` (no required check names CodeQL). This template is public and
-keeps it. That is a plan boundary, not a misconfiguration — do not weaken the workflow to make it green.
-
-`zizmor` has no plan boundary: it audits only this repository's workflow files, and its online audits query
-the GitHub API about the actions they reference with the workflow's own read-only token. Run the same audit
-locally with `uvx zizmor@1.30.1 .github/workflows`: the version is the one the job pins and the command reads
-`.github/zizmor.yml`, so it reproduces the gate online or with `--offline`.
-
-**Dependabot** (monthly, at most two npm pull requests): proposes dependency updates.
-
-A person merges each Dependabot pull request, after its checks are green. No workflow merges one.
-
-### Dev Playground (template seed)
-
-Built-in UI showcase at `/dev/ui` (development only, tree-shaken out of production):
-
-- Visualize all UI components
-- Test component variants and states
-- Quick reference for design system
-
-This page is a **template seed** — see `.cursor/brain/TEMPLATE_SEEDS.md` before deleting.
-
-## 🎯 Key Patterns
-
-### Zustand Store with Auto-Selectors
-
-Each domain has its own store folder with tests alongside (`src/store/<domain>/`):
-
-```typescript
-// src/store/user/userStore.ts
-import { create } from 'zustand';
-import { createSelectors } from '../utils/createSelectors';
-
-const useUserStoreBase = create(...);
-export const useUserStore = createSelectors(useUserStoreBase);
-
-// Usage
-import { useUserStore } from '@/store/user/userStore';
-const username = useUserStore.use.username(); // auto-selector
-```
-
-**Guidelines:**
-
-- Each store in its own folder with tests alongside
-- Direct imports (no `index.ts` re-exports) for optimal tree-shaking
-
-### TanStack Query — `queryOptions()` + key factories
-
-New features add a `<domain>.queries.ts` next to the feature under `src/lib/api/`. It exports a stable **key factory** and **per-query** `queryOptions()` objects. Components call `useQuery(detailOptions(id))` directly.
-
-### API Requests Pattern
-
-The template uses native `fetch` with TanStack Query. A minimal `apiClient` wrapper lives in `src/lib/api/client.ts`.
-
-**Guidelines:**
-
-- Use native `fetch` (built-in, no extra dependencies)
-- Type all API responses with TypeScript interfaces
-- Handle loading and error states in components
-- If using Supabase/Firebase SDK, delete `src/lib/api/` and wire the SDK directly into TanStack Query
-
-### Lazy Loading Routes
-
-Pages are lazy-loaded with a `WithSuspense` wrapper:
-
-```typescript
-// router/modules/base.routes.tsx
-element: (
-    <WithSuspense fallback={<RouteSkeleton />}>
-        <DashboardPage />
-    </WithSuspense>
-);
-```
-
-`HomePage` is eager (index route); other pages are lazy (`PageName.tsx` + `index.ts` barrel calling `lazy()`).
-
-### Modular Route Organization
-
-The router is split across modules:
-
-```
-router/
-  ├── index.tsx          # Router assembly
-  ├── routes.ts          # Route path constants
-  └── modules/
-      └── base.routes.tsx
-```
-
-Add new domains as new route modules (`user.routes.tsx`, `billing.routes.tsx`) and combine in `index.tsx`.
-
-### ErrorBoundary Usage
-
-`ErrorBoundary` is wired at the `App` layout level. The fallback copy is i18n-backed (`errors.boundary.*`) and includes recovery buttons (Try again, Reload page). `RouteErrorBoundary` handles router-level errors; `I18nInitErrorFallback` covers i18n init failures with English-only copy (no `t()` available).
-
-## 🧪 Testing
-
-### Test Structure
-
-- **Location:** tests next to components/stores (`ComponentName.test.tsx`)
-- **Framework:** Vitest + Testing Library
-- **Utilities:** `renderWithProviders` from `src/test/test-utils.tsx`
-- **Coverage:** `npm run test:coverage`
-- **MSW:** node adapter (`src/test/server.ts`) for unit/integration; browser worker (`public/mockServiceWorker.js`) starts in dev **by default**; set `VITE_ENABLE_MSW=false` to opt out (default-on, opt-out semantics in `isMswEnabled` in `src/main.tsx`)
-
-### Writing Tests
-
-```typescript
-import { renderWithProviders } from '@/test/test-utils';
-import { Component } from './Component';
-
-describe('Component', () => {
-    it('renders correctly', () => {
-        renderWithProviders(<Component />);
-        // assertions...
-    });
-});
-```
-
-### E2E
-
-Playwright specs in `e2e/` run against Chromium. Local default: `npm run test:e2e` starts `vite dev` on port 3000. CI / `npm run test:e2e:prod` / `PLAYWRIGHT_USE_PREVIEW=1` uses `vite preview` on 4173, serving the production bundle. That production-mode run is part of the local gate (after `ensure-playwright.mjs`); the push runs it only in phase 1 (§ Git Hooks).
-
-## 🏗️ Build & Deployment
-
-### Production Build
-
-```bash
-npm run build
-```
-
-**Output:**
-
-- Type-checks with TypeScript
-- Optimizes and minifies with Oxc
-- Generates Brotli-compressed assets (`.br`)
-- Prevents FOUC via the `htmlOptimize` plugin
-- Source maps disabled in production output (`sourcemap: false`)
-- Emits PWA artefacts: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/workbox-*.js`
-
-### Bundle Analysis
-
-`ANALYZE=true npm run build` writes `dist/bundle-analysis.html`. A chunk over 600 kB raises a Vite build **warning** (`chunkSizeWarningLimit`); the enforced per-chunk budgets are the brotli limits in `.size-limit.json`, checked by `npm run size:check` (part of the local gate).
-
-### Deployment
-
-- Output in `dist/` — works with Vercel, Netlify, AWS S3, or any static host
-- Security headers ship with the template: `dist/_headers` (Netlify, Cloudflare Pages) is written at build; Vercel and nginx need the recipes in [Security & Production](#-security--production)
-- Configure the PWA cache-policy contract on your CDN/server (see below) — without it the update toast will not fire
-
-### PWA cache-policy contract (load-bearing)
-
-The PWA SW + manifest depend on cache headers being right. Configure your host:
-
-| File pattern                                     | `Cache-Control`                      | Reason                                                                                                                                                                                         |
-| ------------------------------------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `**/*.@(js\|css)` (content-hashed by Vite)       | `max-age=31536000, immutable`        | Hashed assets are safe forever                                                                                                                                                                 |
-| `/*.png`, `/*.woff2` (also content-hashed)       | `max-age=31536000, immutable`        | Same                                                                                                                                                                                           |
-| `/index.html`, `/sw.js`, `/manifest.webmanifest` | `public, max-age=0, must-revalidate` | Must reach clients on every deploy — without this the SW update toast goes invisible. (No separate `/registerSW.js` — registration is inlined in `index.html` via `injectRegister: 'inline'`.) |
-
-Verify post-deploy with DevTools → Network → `sw.js` request: `Cache-Control` MUST NOT be a long max-age.
-
-**Vercel** (`vercel.json`):
-
-```json
-{
-    "headers": [
-        {
-            "source": "/(sw.js|manifest.webmanifest|index.html)",
-            "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
-        },
-        {
-            "source": "/(.*).(js|css|png|woff2)",
-            "headers": [{ "key": "Cache-Control", "value": "max-age=31536000, immutable" }]
-        }
-    ]
-}
-```
-
-**Netlify** (`netlify.toml`):
-
-```toml
-[[headers]]
-  for = "/sw.js"
-  [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
-[[headers]]
-  for = "/manifest.webmanifest"
-  [headers.values]
-    Cache-Control = "public, max-age=0, must-revalidate"
-```
-
-**nginx** (snippet):
-
-```nginx
-location ~ ^/(sw\.js|registerSW\.js|manifest\.webmanifest|index\.html)$ {
-    add_header Cache-Control "public, max-age=0, must-revalidate" always;
-}
-location ~* \.(js|css|png|woff2)$ {
-    add_header Cache-Control "max-age=31536000, immutable" always;
-}
-```
-
-### Brotli Precompression
-
-The build emits `.br` siblings for every JS/CSS/HTML asset via `vite-plugin-compression`. Your hosting layer must be configured to serve them — otherwise browsers fall back to uncompressed bytes.
-
-Minimum contract: when the request has `Accept-Encoding: br` **and** `file.br` exists, serve it with `Content-Encoding: br` and the original file's `Content-Type`; otherwise serve the uncompressed file.
-
-- **nginx:** enable `brotli_static on;` (requires `ngx_brotli`).
-- **Vercel/Netlify:** brotli applied at the edge — the emitted `.br` files are unused; keep the plugin only if you also push `dist/` to a second nginx/S3 host.
-- **AWS S3 + CloudFront:** upload `.br` with `Content-Encoding: br` metadata and a routing rule (Lambda@Edge / CloudFront Functions).
-
-If none of the above applies, remove `vite-plugin-compression` from `vite.config.ts`.
-
-## 🔒 Security & Production
-
-The template ships a default Content-Security-Policy and the usual response headers (HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Frame-Options`). One module defines them, [`vite-plugins/security-headers.ts`](./vite-plugins/security-headers.ts), and three things read it:
-
-- **`npm run build`** writes `dist/_headers`, which Netlify and Cloudflare Pages apply as is.
-- **`vite preview`** sends the same headers (the `firefox` Playwright project turns off Firefox's COOP process swap, which makes its navigations hang intermittently), so the production-mode e2e suite runs under the real policy and fails a spec on any CSP violation (a console message or a `securitypolicyviolation` event) (`e2e/support/fixtures.ts`).
-- **Vercel and nginx** do not read `_headers`; [`SECURITY_REQUIREMENTS.md`](./SECURITY_REQUIREMENTS.md) has a recipe for each, plus the deployment checklist and the decisions to review (API origin, HSTS `preload`, COOP).
-
-The policy has no `unsafe-*` source. The one inline script, the service-worker registration, is allowed by a `sha256` hash computed from the built `index.html`, so no per-request nonce is needed. The dev server sends no policy on purpose (HMR needs inline scripts). To report a vulnerability in the template itself, see [`SECURITY.md`](./SECURITY.md).
-
-### Error Monitoring
-
-`ErrorBoundary` logs with `logger.error` and includes hooks for error monitoring services (Sentry, LogRocket, etc.). See `src/components/common/ErrorBoundary/index.tsx`.
-
-## 🔧 Optional Additions
-
-When graduating this template into a real MVP / personal project — backend wiring, auth, analytics, payments, SEO, PWA extras, deployment hardening, scale-out patterns — see the consolidated checklist in [`.cursor/brain/EXTENSIONS.md`](./.cursor/brain/EXTENSIONS.md). It's organised into 10 phases (Phase 0 cosmetics → Phase 10 scale-out), each with recommended defaults, trade-offs, and which template seeds graduate at that phase.
-
-Phase highlights:
-
-- **Phase 1 — Backend.** Supabase / Firebase / custom REST / tRPC; graduate `_example.queries.ts` + `_example.ts` seeds.
-- **Phase 2 — Auth.** Supabase / Firebase / Auth0 / Clerk; reshape `userStore`; extend `ProtectedRoute`.
-- **Phase 4 — Error monitoring + analytics.** Sentry + Plausible / PostHog / GA; wire `reportWebVitals(yourReporter)`.
-- **Phase 7 — PWA extras.** Maskable icon, screenshots, shortcuts, share_target, push notifications.
-- **Phase 8 — Deployment hardening.** Cache-policy contract per host; tightening the shipped CSP and headers for your origins; HSTS `preload`.
-- **Phase 10 — Scale-out.** FSD architecture, monorepo, micro-frontends, migration to Next.js / Remix.
-- **Tool-by-tool alternatives** (auth providers, backend, error monitoring, analytics, flags, tables, deployment hosts): the option tables inside [`.cursor/brain/EXTENSIONS.md`](.cursor/brain/EXTENSIONS.md), phase by phase.
-
-Brain docs ([`PROJECT_CONTEXT.md`](./.cursor/brain/PROJECT_CONTEXT.md), [`MAP.md`](./.cursor/brain/MAP.md), [`SKELETONS.md`](./.cursor/brain/SKELETONS.md), [`PWA.md`](./.cursor/brain/PWA.md), [`TEMPLATE_SEEDS.md`](./.cursor/brain/TEMPLATE_SEEDS.md)) stay the source of truth for stack, danger zones, and patterns — `EXTENSIONS.md` is the cross-cutting graduation checklist that points at them.
-
-## 🧹 Removed in v3.1.0 — Restore If Needed
-
-Dropped to keep the template lean. Add back on demand.
-
-### SVG-as-React-component (`vite-plugin-svgr`)
-
-```bash
-npm i -D vite-plugin-svgr
-```
-
-Wire it in `vite.config.ts`:
-
-```ts
-import svgr from 'vite-plugin-svgr';
-// ...
-plugins: [svgr() /* existing plugins */];
-```
-
-Usage: `import { ReactComponent as Logo } from '@/assets/logo.svg?react';`
-
-### `axios` security override
-
-Previously pinned in `overrides` to mitigate a CVE while a transitive dep shipped a vulnerable `axios`. Re-add only if `npm audit` flags axios again:
-
-```json
-"overrides": {
-    "axios": ">=1.8.2"
-}
-```
-
-Bump the floor to whatever version `npm audit` currently recommends.
-
----
-
-## Releases
-
-There is no release automation: no release workflow, no release pull request. `CHANGELOG.md` is kept as history only, and `package.json` carries the version a fork sets by hand. Nothing goes to npm — a template is forked, not installed.
-
-## What your fork does not inherit
-
-Files travel with a fork. Settings do not. Everything the gate needs is in the files — the husky hooks, the `verify` chain, the CI workflows, the agent docs — so a fork is fully working after `npm install && npm run prepare`. What it is NOT is protected, and nothing on screen says so.
-
-Not inherited, and each one is a switch in your own repository's settings:
-
-- **Rulesets and branch protection**, including every required status check. Until you add one, your default branch accepts any push, and the pull-request discipline this repository documents is a habit rather than a rule. Rulesets need a public repository or a paid plan: in a private fork on GitHub Free the required check is a convention you keep yourself, and a Dependabot pull request is merged by hand; a private fork without a GitHub Code Security license removes the `codeql` job ([why](#where-the-security-workflow-works)).
-- **Actions permissions.** A fork starts with workflows disabled; GitHub asks you to enable them once, in the Actions tab. Until you do, the CI described here never runs, and a green screen means nobody looked.
-- **Secret scanning and push protection**, **CodeQL**, and **Dependabot alerts.** The Dependabot CONFIG file travels; the alerts it feeds are a setting.
-- **The `gate-change` label and code owners.** The `gate-integrity` check fails a pull request that touches a gate file listed in `scripts/gate-files.json`, a gate key of `package.json`, or adds a suppression, unless the PR carries the label `gate-change`; create the label in your fork if it is missing. A gate config that imports a helper (a setup or fixtures file) needs that helper listed too: `scripts/gate-config-coverage.test.mjs` fails until the manifest names it. The label is a request for a human read, not a bypass: CI runs the pull request's own copy of the check, so only the required check plus a reviewer holds the line. A team fork adds a `CODEOWNERS` file for the manifest's paths and turns on required code-owner review. The job reads the pull request's labels from the API when it runs (the `gate-integrity.yml` workflow does not use the event payload), so a re-run of any run, an old one included, sees the labels as they are now, and twin runs queue instead of cancelling each other. This matters because a pull request opened with the label fires two events at once, and the run cancelled in favour of its twin could stay the one GitHub counted, leaving the merge blocked.
-
-The decisions history is a file too, and it is the template's: start your fork's own `.cursor/brain/DECISIONS.md` with a pointer to the template's history, keep `scripts/version-holds.json`, and re-check each hold against your own Dependabot PRs (`.cursor/brain/EXTENSIONS.md` Phase 0 has the two rows).
-
-`.github/ruleset.json` is the protection this repository runs, written down so you can reproduce it with one command instead of clicking through a form:
-
-```bash
-gh api --method POST repos/OWNER/REPO/rulesets --input .github/ruleset.json
-gh api repos/OWNER/REPO/rules/branches/master   # or main - whatever your default branch is
-```
-
-The order matters, and this one costs least: enable Actions, open one pull request and let every check report its name at least once, then post the ruleset. A required check that has never reported is Pending forever, so posting it first blocks every pull request with no error message anywhere - which is why the pull request comes first. The file targets `~DEFAULT_BRANCH` rather than a branch name, so it survives a rename; the check names inside it are the ones these workflows actually produce, so if you rename a CI job, update this file in the same commit. `.github/ruleset.json` requires no approving review on purpose, because a pull request's author cannot approve it, so a sole owner would block every own merge and every Dependabot merge; a team fork sets `required_approving_review_count` to 1 (and `require_code_owner_review`, as its code-owner paragraph already says) in its own copy before posting.
-
-Two things that are NOT settings and are easy to miss. `.npmrc` disables lifecycle scripts on purpose, so `npm install` alone leaves you with no git hooks - `npm run prepare` once after cloning is what installs them. And the workflows trigger on `main` and `master` both, so renaming your default branch to either does not silently stop CI; any other name has to be added to the `branches:` filters, or nothing runs and every required check stays Pending.
-
-## 📝 Additional Notes
-
-- **Meta Tags:** add description and robots meta tags in `index.html`
-- **Language:** `lang` attribute in `index.html` is updated dynamically by i18next
-- **Accessibility:** `eslint-plugin-jsx-a11y` enforces A11y rules during linting
+Add one back only after a project has met the failure it answers twice.

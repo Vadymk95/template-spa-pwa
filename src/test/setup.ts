@@ -4,26 +4,24 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { server } from './server';
 
-// Mock import.meta for tests
-if (typeof (globalThis as { import?: unknown }).import === 'undefined') {
-    Object.defineProperty(globalThis, 'import', {
-        value: {
-            meta: {
-                env: { DEV: true },
-                hot: undefined
-            }
-        },
-        writable: true,
-        configurable: true
-    });
-}
+// jsdom has no `matchMedia`, which the theme toggle in the header reads. A test that cares stubs its own.
+Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: (media: string) => ({
+        media,
+        matches: false,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined
+    })
+});
 
-// MSW server lifecycle — runs once per test suite
+// A request no handler knows fails the test instead of reaching the network.
 beforeAll(() => {
     server.listen({ onUnhandledRequest: 'error' });
 });
 afterEach(() => {
-    server.resetHandlers(); // undo per-test overrides
+    server.resetHandlers();
     cleanup();
 });
 afterAll(() => {

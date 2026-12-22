@@ -1,48 +1,38 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { expect, test } from './support/fixtures';
-import { isPreviewRun } from './support/preview-mode';
+import { expect, test } from './support/test';
 
-/**
- * The preview server must send exactly the headers `dist/_headers` ships to Netlify / Cloudflare Pages,
- * `Cross-Origin-Opener-Policy` included. Both come from `vite-plugins/security-headers.ts`, so this spec is
- * what fails when the plugin is dropped from `vite.config.ts` or stops writing the file: the other specs
- * would then still pass, with no policy applied at all.
- *
- * Same switch as `playwright.config.ts` (`isPreviewRun`): the dev server sends no policy, so there is
- * nothing to compare.
- */
-
-const shippedHeaders = (): Record<string, string> => {
-    const file = readFileSync(resolve('dist', '_headers'), 'utf8');
-    const rule = file.split('\n').filter((line) => /^\s+\S/.test(line));
-    return Object.fromEntries(
-        rule.map((line) => {
-            const [name = '', ...value] = line.trim().split(': ');
-            return [name.toLowerCase(), value.join(': ')];
-        })
-    );
-};
-
-test.describe('Security headers (preview only)', () => {
-    test.skip(
-        !isPreviewRun(process.env),
-        'the dev server sends no policy; run through the preview build'
+// `dist/_headers` is what Netlify and Cloudflare Pages apply: parse it into `name -> value`.
+const shippedHeaders = (): Record<string, string> =>
+    Object.fromEntries(
+        readFileSync(resolve('dist', '_headers'), 'utf8')
+            .split('\n')
+            .filter((line) => /^\s+\S/.test(line))
+            .map((line) => {
+                const [name = '', ...value] = line.trim().split(': ');
+                return [name.toLowerCase(), value.join(': ')];
+            })
     );
 
-    test('ships a CSP, and the page and its assets are served with the shipped set', async ({
-        request
-    }) => {
-        const shipped = shippedHeaders();
-        expect(Object.keys(shipped)).toContain('content-security-policy');
-        expect(shipped['cross-origin-opener-policy']).toBe('same-origin');
+test('the preview serves the headers dist/_headers ships, with one script hash', async ({
+    request
+}) => {
+    const shipped = shippedHeaders();
+    expect(shipped['content-security-policy']).toBeTruthy();
 
-        for (const path of ['/', '/theme-boot.js']) {
-            const served = (await request.get(path)).headers();
-            for (const [name, value] of Object.entries(shipped)) {
-                expect(served[name], `${name} on ${path}`).toBe(value);
-            }
+    for (const path of ['/', '/theme-boot.js']) {
+        const served = (await request.get(path)).headers();
+        for (const [name, value] of Object.entries(shipped)) {
+            expect(served[name], `${name} on ${path}`).toBe(value);
         }
-    });
+    }
+
+    // The build hashes every inline script of `index.html` into `script-src`, so an inline script
+    // added by mistake would be allowed silently. The one allowed is the worker registration.
+    const scriptSrc = shipped['content-security-policy']
+        ?.split(';')
+        .map((directive) => directive.trim())
+        .find((directive) => directive.startsWith('script-src '));
+    expect(scriptSrc?.match(/'sha256-/g) ?? []).toHaveLength(1);
 });

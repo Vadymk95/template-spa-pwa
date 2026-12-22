@@ -4,8 +4,6 @@ import { join, resolve } from 'node:path';
 
 import type { Plugin } from 'vite';
 
-import { API_DEFAULT_URL } from '../src/lib/constants.ts';
-
 /**
  * The ONE source of truth for the response headers a deployment must send.
  *
@@ -34,14 +32,9 @@ const NONE = "'none'";
 
 const unique = (values: readonly string[]): string[] => [...new Set(values)];
 
-/** Origin of an API URL; the unset case resolves to the same default the client uses. */
-export const apiOrigin = (url: string | undefined): string | undefined => {
-    try {
-        return new URL(url ?? API_DEFAULT_URL).origin;
-    } catch {
-        return undefined;
-    }
-};
+/** Origin of an absolute API URL. A path (`/api`) is the page's own origin, which `'self'` already covers. */
+export const apiOrigin = (url: string): string | undefined =>
+    URL.canParse(url) ? new URL(url).origin : undefined;
 
 /**
  * CSP hash sources for the inline scripts of a built page. The hash covers the exact text between
@@ -106,7 +99,7 @@ export const renderHeadersFile = (headers: Record<string, string>): string =>
         .map(([name, value]) => `  ${name}: ${value}`)
         .join('\n')}\n`;
 
-const headersFor = (distDir: string, apiUrl: string | undefined): Record<string, string> => {
+const headersFor = (distDir: string, apiUrl: string): Record<string, string> => {
     const html = readFileSync(join(distDir, 'index.html'), 'utf8');
     const origin = apiOrigin(apiUrl);
     return buildSecurityHeaders({
@@ -115,10 +108,10 @@ const headersFor = (distDir: string, apiUrl: string | undefined): Record<string,
     });
 };
 
-export const securityHeaders = (): Plugin => {
+/** `apiUrl` is the address the app calls (`vite.config.ts` resolves it the way `src/shared/api/client.ts` does). */
+export const securityHeaders = ({ apiUrl }: { apiUrl: string }): Plugin => {
     let distDir = '';
     let isBuild = false;
-    let apiUrl: string | undefined;
 
     return {
         name: 'security-headers',
@@ -126,8 +119,6 @@ export const securityHeaders = (): Plugin => {
         configResolved(config) {
             distDir = resolve(config.root, config.build.outDir);
             isBuild = config.command === 'build';
-            const configured: unknown = config.env.VITE_API_URL;
-            apiUrl = typeof configured === 'string' && configured !== '' ? configured : undefined;
         },
         // After every other plugin has written `index.html`, so the hashes are those of the shipped file.
         closeBundle() {

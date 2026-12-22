@@ -1,90 +1,88 @@
-import { expect, test } from './support/fixtures';
-import { isPreviewRun } from './support/preview-mode';
+import type { Page } from '@playwright/test';
 
-/**
- * SW lifecycle smoke (minimal subset per /consilium 2026-05-23 APPLY Item 9 with conditions).
- *
- * Scope: registration succeeds + manifest reachable with correct MIME + icons fetchable.
- * Deferred (until observed regression): `vite:preloadError` recovery flow + update-toast flow.
- * Reason: Playwright SW assertions can flake on `serviceWorker.controller` race
- * ([microsoft/playwright#32230](https://github.com/microsoft/playwright/issues/32230));
- * minimal subset keeps signal-to-flake favourable.
- *
- * REQUIRES preview-mode (`PLAYWRIGHT_USE_PREVIEW=1`) — dev server intentionally
- * disables vite-plugin-pwa via `devOptions.enabled: false`. Skip when running
- * against dev server. The mode comes from `isPreviewRun`, the switch `playwright.config.ts`
- * uses, not from the port: `PORT` moves the preview server too.
- */
+import { expect, test } from './support/test';
 
-test.describe('PWA service worker lifecycle (preview only)', () => {
-    test.skip(
-        !isPreviewRun(process.env),
-        'PWA SW only registers in preview build (vite-plugin-pwa devOptions.enabled: false)'
-    );
+// `playwright.config.ts` blocks service workers so `page.route` sees every request; this spec runs the real one.
+test.use({ serviceWorkers: 'allow' });
 
-    // Both Playwright configs block service workers so `page.route` sees every request. This spec
-    // exists to run the real worker: without the opt-in `serviceWorker.ready` never resolves.
-    test.use({ serviceWorkers: 'allow' });
-
-    test('registers SW + reaches activated state', async ({ page }) => {
-        await page.goto('/');
-
-        // Wait for SW to register and become active. vite-plugin-pwa with
-        // injectRegister:'inline' attaches the registration script in <head>,
-        // so registration starts before React boots.
-        // `serviceWorker.ready` resolves with an ACTIVE worker whose state may
-        // still be 'activating' (activate handler running, e.g. precache
-        // cleanup) — explicitly wait for the 'activated' statechange.
-        const registration = await page.evaluate(async () => {
-            const reg = await navigator.serviceWorker.ready;
-            const worker = reg.active;
-            if (worker && worker.state !== 'activated') {
-                await new Promise<void>((resolve) => {
-                    worker.addEventListener('statechange', () => {
-                        if (worker.state === 'activated') resolve();
-                    });
+// `serviceWorker.ready` can resolve while the worker is still 'activating', so wait for 'activated'.
+const activatedWorker = (page: Page): Promise<{ scope: string; scriptURL: string | null }> =>
+    page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.ready;
+        const worker = registration.active;
+        if (worker && worker.state !== 'activated') {
+            await new Promise<void>((resolve) => {
+                worker.addEventListener('statechange', () => {
+                    if (worker.state === 'activated') resolve();
                 });
-            }
-            return {
-                scope: reg.scope,
-                hasActive: Boolean(reg.active),
-                scriptURL: reg.active?.scriptURL ?? null,
-                state: reg.active?.state ?? null
-            };
-        });
-
-        expect(registration.hasActive).toBe(true);
-        expect(registration.scope).toMatch(/\/$/);
-        expect(registration.scriptURL).toMatch(/\/sw\.js$/);
-        expect(registration.state).toBe('activated');
-    });
-
-    test('manifest.webmanifest serves with correct MIME', async ({ request, baseURL }) => {
-        const response = await request.get(`${baseURL}/manifest.webmanifest`);
-        expect(response.status()).toBe(200);
-
-        const contentType = response.headers()['content-type'] ?? '';
-        // Per W3C App Manifest spec — accept application/manifest+json or
-        // application/json (vite preview defaults to the latter for unknown
-        // extensions; production hosts SHOULD set application/manifest+json).
-        expect(contentType).toMatch(/(application\/manifest\+json|application\/json)/);
-
-        const manifest = (await response.json()) as Record<string, unknown>;
-        expect(manifest.name).toBeTruthy();
-        expect(manifest.start_url).toBe('/');
-        expect(Array.isArray(manifest.icons)).toBe(true);
-    });
-
-    test('icon assets resolve (192/512/apple-touch)', async ({ request, baseURL }) => {
-        const icons = ['/icons/192x192.png', '/icons/512x512.png', '/icons/apple-touch-icon.png'];
-
-        for (const icon of icons) {
-            const response = await request.get(`${baseURL}${icon}`);
-            expect(response.status(), `icon missing: ${icon}`).toBe(200);
-            expect(
-                response.headers()['content-type'] ?? '',
-                `unexpected content-type for ${icon}`
-            ).toMatch(/image\/png/);
+            });
         }
+        return { scope: registration.scope, scriptURL: worker?.scriptURL ?? null };
     });
+
+test('the worker registers, activates and precaches the app but not the mock worker', async ({
+    page,
+    request
+}) => {
+    await page.goto('/');
+    const { scope, scriptURL } = await activatedWorker(page);
+    expect(scope).toMatch(/\/$/);
+    expect(scriptURL).toMatch(/\/sw\.js$/);
+
+    const precached = await page.evaluate(async () => {
+        const names = (await caches.keys()).filter((name) => name.includes('precache'));
+        const requests = await Promise.all(
+            names.map(async (name) => (await caches.open(name)).keys())
+        );
+        return requests.flat().map((entry) => entry.url);
+    });
+    // A near-empty precache means the bundler's output changed shape and the app has no offline copy.
+    expect(precached.length).toBeGreaterThanOrEqual(5);
+    expect(precached.filter((url) => url.includes('mockServiceWorker'))).toEqual([]);
+    expect(await (await request.get('/sw.js')).text()).not.toContain('mockServiceWorker');
+});
+
+test('the built page keeps the install tags and links', async ({ page }) => {
+    await page.goto('/');
+
+    // iOS needs both capable tags; the build minifies the page, so check the shipped one.
+    for (const selector of [
+        'meta[name="mobile-web-app-capable"]',
+        'meta[name="apple-mobile-web-app-capable"]',
+        'meta[name="apple-mobile-web-app-title"]',
+        'meta[name="theme-color"]',
+        'link[rel="manifest"]',
+        'link[rel="apple-touch-icon"]'
+    ]) {
+        await expect(page.locator(`head ${selector}`).first()).toBeAttached();
+    }
+});
+
+test('the manifest and its icons are served', async ({ request }) => {
+    const response = await request.get('/manifest.webmanifest');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['content-type']).toMatch(/application\/(manifest\+)?json/);
+
+    const manifest = (await response.json()) as { start_url: string; icons: { src: string }[] };
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+    for (const { src } of manifest.icons) {
+        const icon = await request.get(src);
+        expect(icon.status(), src).toBe(200);
+        expect(icon.headers()['content-type'], src).toMatch(/image\/png/);
+    }
+});
+
+test('an installed app opens with the network off', async ({ page, context }) => {
+    await page.goto('/');
+    await activatedWorker(page);
+    // The worker does not claim open pages (`clientsClaim: false`), so the next load is the first it serves.
+    await page.reload();
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+
+    await context.setOffline(true);
+    await page.reload();
+
+    await expect(page.getByRole('main')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

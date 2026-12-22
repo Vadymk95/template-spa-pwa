@@ -17,11 +17,11 @@ Only decisions that are true today, and only where the next reader would otherwi
 
 ## The worker precaches and prompts; it never caches API answers
 
-`vite.config.ts` uses vite-plugin-pwa in `generateSW` mode with `registerType: 'prompt'`, no `runtimeCaching` and `injectRegister: 'inline'`. A hashed build needs no time-based cache, and a cached API answer after login would reach the next user of the device. `autoUpdate` reloads open tabs and loses form input; the prompt lets the person choose. Switching between the two after launch breaks installed clients (vite-plugin-pwa issues 228 and 438), so it is decided once. Registration is inlined into `index.html` so it runs before React and i18n; `'auto'` would skip injection because the app imports `virtual:pwa-register/react`. Add `runtimeCaching` only for third-party or cross-origin assets, never for an authenticated response.
+`vite.config.ts` uses vite-plugin-pwa in `generateSW` mode with `registerType: 'prompt'`, no `runtimeCaching` and `injectRegister: 'script'`. A hashed build needs no time-based cache, and a cached API answer after login would reach the next user of the device. `autoUpdate` reloads open tabs and loses form input; the prompt lets the person choose. Switching between the two after launch breaks installed clients (vite-plugin-pwa issues 228 and 438), so it is decided once. Registration is a script tag in `index.html` (an external file, so the CSP needs no hash) and runs before React and i18n; `'auto'` would skip injection because the app imports `virtual:pwa-register/react`. A top-level visit to `/api/` is not answered with the app shell (`navigateFallbackDenylist`). Add `runtimeCaching` only for third-party or cross-origin assets, never for an authenticated response.
 
-## The CSP hashes the built inline script, and zod runs jitless
+## The CSP allows no inline script, and zod runs jitless
 
-The CSP is deny-by-default and has neither `unsafe-eval` nor `unsafe-inline`. `script-src` allows the one inline script, the worker registration, by the `sha256` of the final `dist/index.html`: computed at build and again per request under `vite preview`, so no nonce or server route is needed. A second inline script changes the hash set, and `e2e/security-headers.spec.ts` expects exactly one. Zod 4 checks for JIT support with `new Function`; under that policy the call is a violation, so zod runs with `jitless: true`, at no cost these small schemas can feel. The way back, allowing `unsafe-eval`, widens the policy for every script on the page, so it was rejected. The failure and the files that hold the rule: `AGENTS.md`, Recorded failures.
+The CSP is deny-by-default and has neither `unsafe-eval` nor `unsafe-inline`. `script-src` is `'self'`: the worker registration is a file, so there is no hash, nonce or server route to keep in step with the build, and `e2e/security-headers.spec.ts` fails on a hash. Zod 4 checks for JIT support with `new Function`; under that policy the call is a violation, so zod runs with `jitless: true`, at no cost these small schemas can feel. The way back, allowing `unsafe-eval`, widens the policy for every script on the page, so it was rejected. `src/shared/lib/zod.ts` calls `z.config({ jitless: true })` and every module takes `z` from it. The build drops a side-effect-free module, so `vite.config.ts` exempts that file and `scripts/zod-config-bundle.test.mjs` fails when the call is gone.
 
 ## Tailwind scans an allowlist
 
@@ -29,7 +29,7 @@ Automatic class detection is off (`source(none)`), `@source` lines name `src`, a
 
 ## Inter is self-hosted
 
-`webFontUrls` in `app.config.ts` holds the Inter stylesheet, so the build downloads and bundles the font: no runtime request to the font host, and the CSP keeps `font-src 'self'`. The worker precaches the woff2 files, so the font works offline. With the list empty, every machine falls back to its own sans-serif and page geometry differs between a laptop and a CI image (3557 px against 3282 px high at 390 px wide, measured). The build needs the network for the font host.
+The `@fontsource-variable/inter` package is imported in `src/index.css`, so the build bundles the font: no runtime request to a font host, no network in the build, and the CSP keeps `font-src 'self'`. The worker precaches the woff2 files, so the font works offline. Without a web font every machine falls back to its own sans-serif and page geometry differs between a laptop and a CI image (3557 px against 3282 px high at 390 px wide, measured). The files are the same ones the earlier download plugin fetched (same hashes, same first load, identical screenshot).
 
 ## Held versions
 
@@ -50,4 +50,8 @@ Each hold is an `ignore` in `.github/dependabot.yml`. Lift it, and delete the ig
 
 ## CI: two jobs, no condition
 
-`verify` runs the same `npm run verify` the pre-push hook runs, plus a full `npm audit`; `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
+`verify` runs the same `npm run verify` the pre-push hook runs, then `npm run audit` (a full `npm audit`), which is not in `verify`: a push must not wait for the network or fail on somebody else's advisory. `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
+
+## Bundle config: what stays and what went
+
+`treeshake.moduleSideEffects: false` stays: without it zod lands in the first load (126 KB to 146 KB brotli). The five manual vendor groups went: the first load was 132.3 KB with five, 129.1 KB with the React group only and 126.3 KB with none, and the build wrote 15, 13 and 10 files. The price is that a vendor library is no longer a chunk of its own, so an app change makes the browser fetch it again. `vite-plugin-compression` went: hosts compress by themselves and Netlify ignores `.br` files.

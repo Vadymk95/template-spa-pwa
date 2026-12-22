@@ -14,7 +14,7 @@ Run `git status --short`, `git diff`, `git diff --cached` and `git diff origin/H
 
 - Every `VITE_*` value is public: ask what a new one holds. The browser is not a security boundary: a check on access, price or role must exist on the server too.
 - `dangerouslySetInnerHTML`; an `href` or `src` built from user or URL input (`javascript:` executes); `window.open` or `target="_blank"` without `rel="noopener"`; an open redirect from a query parameter. A token reaching a log line, a query string, an error message or `localStorage` by choice. A response typed by assertion instead of parsed with a schema. A new dependency: what it pulls in, and whether it needs install scripts (`.npmrc` turns them off).
-- The service worker: a `runtimeCaching` rule that stores an authenticated response, a changed `registerType`, an inline script added to `index.html` (the CSP hashes it), a worker scope wider than the app.
+- The service worker: a `runtimeCaching` rule that stores an authenticated response, a changed `registerType`, an inline script added to `index.html` (the CSP allows none), a worker scope wider than the app.
 
 ## Leaks and bugs
 

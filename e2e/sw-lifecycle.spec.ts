@@ -84,10 +84,13 @@ test('an installed app opens with the network off', async ({ page, context }) =>
     const apiVisit = await page.goto('/api/profile');
     expect(apiVisit?.fromServiceWorker()).toBe(false);
     await page.goto('/');
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toBeVisible();
+    const onlineWords = (await heading.textContent()) ?? '';
 
     await context.setOffline(true);
     await page.reload();
 
-    // By its words: without the cached texts the page still opens, with raw keys in their place.
-    await expect(page.getByRole('heading', { level: 1, name: 'Welcome' })).toBeVisible();
+    // By its words, whatever they are: without the cached texts the page still opens, with raw keys in their place.
+    await expect(heading).toHaveText(onlineWords);
 });

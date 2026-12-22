@@ -1,7 +1,8 @@
 // One-off fork setup: npm run setup -- --name my-app --title "My App"
 // Renames the package and the app's name and title where the template states them (manifest, page title,
-// iOS home-screen title, locale file, headings), installs the git hooks (`.npmrc` turns install scripts
-// off), then deletes itself. Refuses a dirty tree. The PNG icons are not its job: replace `public/icons/`.
+// iOS home-screen title, locale file, headings), cuts the template's opening from README.md, installs
+// the git hooks (`.npmrc` turns install scripts off), then deletes itself. Refuses a dirty tree. The PNG
+// icons are not its job: replace `public/icons/`.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -10,6 +11,8 @@ import { parseArgs } from 'node:util';
 const OLD_TITLE = 'React SPA + PWA Foundation';
 const OLD_SHORT_NAME = 'React PWA';
 const OLD_DESCRIPTION = 'Production-ready React 19 + Vite 8 + TypeScript SPA + PWA template.';
+// README.md holds the template's own opening between these two marks; setup cuts it, marks included.
+const [OPENING_START, OPENING_END] = ['<!-- template:start -->', '<!-- template:end -->'];
 
 const escapeHtml = (text) =>
     text
@@ -72,6 +75,8 @@ const spots = [
         1
     ],
     ['README.md', `# ${OLD_TITLE}\n`, `# ${title}\n`, 1],
+    ['README.md', OPENING_START, OPENING_START, 1],
+    ['README.md', OPENING_END, OPENING_END, 1],
     ['AGENTS.md', `# ${oldName} `, `# ${name} `, 1]
 ];
 for (const [file, from, , count] of spots) {
@@ -79,11 +84,16 @@ for (const [file, from, , count] of spots) {
     if (found !== count)
         fail(`${file} holds ${String(found)} of ${from}, expected ${String(count)}`);
 }
+if (read('README.md').indexOf(OPENING_START) > read('README.md').indexOf(OPENING_END)) {
+    fail('README.md holds the end mark before the start mark');
+}
 for (const [file, from, to] of spots)
     files.set(
         file,
         read(file).replaceAll(from, () => to)
     );
+const [before, rest] = read('README.md').split(OPENING_START);
+files.set('README.md', before + rest.split(OPENING_END)[1].trimStart());
 for (const [file, text] of files) writeFileSync(file, text);
 
 // A shorter title lets Prettier join lines the long template text had to break.

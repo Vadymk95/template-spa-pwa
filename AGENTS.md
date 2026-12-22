@@ -37,6 +37,7 @@ Write the failing test before the code for a rule that moves money, dates, acces
 - Edge cases: the one or two this change can break, out of error, empty, boundary, async transition, entity switch (A to B) and network failure; never the whole list.
 - A page gets a path test (typed, saved, the same figure after a reload), not a test per component, hook or state.
 - A flake is fixed by waiting for the state it means (`findBy*`, `waitFor`), never by a sleep, a retry, a raised timeout or a quarantine.
+- Mocks reset before every test (`mockReset` in `vitest.config.ts`): set a return value inside the test or a `beforeEach`, never once at module level.
 
 ## When a new file is made
 
@@ -86,7 +87,7 @@ Pure computation that decides money, dates, access or a status is a utility with
 
 ## Bans for agents
 
-- **What an agent may not do:** read .env files but the example, force push (a `+branch` refspec too), `--no-verify` or `-n` on a commit, `--no-verify` on a push, `git reset --hard`, `git clean -f`, edit the file that holds the agent-side limits, or edit a gate file without asking first. A deny rule is no security boundary (`sh -c`, a full binary path, `git -C <dir> push --force`, `grep -r` walk past it), the required check on the default branch is.
+- **What an agent may not do:** read .env files but the example, force push (a `+branch` refspec too), `--no-verify` or `-n` on a commit, `--no-verify` on a push, `git reset --hard`, `git clean -f`, edit the file that holds the agent-side limits, or edit a gate file without asking first. A deny rule is no security boundary (`sh -c`, a full binary path, `git -C <dir> push --force`, `grep -r` walk past it), the required check on the default branch is. Here the owner role can bypass the ruleset with a direct push: don't.
 - Gate files: the `package.json` scripts and `overrides`, `.husky/`, `.github/workflows/`, `.github/ruleset.json`, `.npmrc`, and the ESLint, Vitest, Playwright, TypeScript, size-limit and commitlint configs.
 - An agent never runs the `--min-release-age=0` install; the operator does.
 - Fix the cause; never downgrade a rule or sprinkle `eslint-disable`. A suppression that stays says why on the same comment, and a rule wrong for a class of files gets a documented file-scoped override in `eslint.config.js`.
